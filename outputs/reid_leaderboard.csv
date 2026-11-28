@@ -1,0 +1,32 @@
+method,category,weights_mb,cpu_ms_per_view,micro_top1,micro_top3,micro_mrr,micro_hung,macro_top1,macro_hung,jul_top1,jul_hung,sep_top1,sep_hung,nov_top1,nov_hung,mar_top1,mar_hung,openset_auroc,openset_f1
+"Dual-202MB: + CSLS + Batch Area (w=0.20, Champion)",Full Offline Pipeline,202.0,50.6,42.6,66.0,0.579,61.7,44.5,61.8,46.2,61.5,46.2,69.2,62.5,62.5,23.1,53.8,0.726,0.455
+Single-89MB: + CSLS + Batch Area Prior (Winner-Lite),Full Offline Pipeline,89.0,32.1,42.6,66.0,0.578,55.3,44.5,56.0,38.5,38.5,53.8,76.9,62.5,62.5,23.1,46.2,0.727,0.459
+Dual-202MB: + CSLS + Batch Area (w=0.14),Full Offline Pipeline,202.0,50.6,42.6,66.0,0.578,55.3,44.5,56.0,38.5,46.2,53.8,61.5,62.5,62.5,23.1,53.8,0.733,0.463
+Dual-202MB: + CSLS Hubness Reduction,Full Offline Pipeline,202.0,50.6,36.2,66.0,0.527,48.9,37.5,50.2,23.1,38.5,53.8,61.5,50.0,62.5,23.1,38.5,0.699,0.404
+DINOv2-S-reg4@336 — rot12+Persp Max-Rot TTA,Pretrained + TTA,88.2,31.8,21.3,44.7,0.401,48.9,22.8,51.4,7.7,30.8,30.8,53.8,37.5,75.0,15.4,46.2,0.544,0.277
+"Custom MetricHead (DINOv2-S@336, flips=False) — Metric Emb",Custom Trained,89.0,32.1,29.8,51.1,0.47,46.8,30.5,47.1,23.1,38.5,38.5,61.5,37.5,50.0,23.1,38.5,0.651,0.351
+DINOv2-B@336 — rot8 Max-Rot TTA,Pretrained + TTA,346.3,97.4,27.7,53.2,0.463,46.8,27.4,48.3,15.4,53.8,53.8,69.2,25.0,62.5,15.4,7.7,0.54,0.278
+Dual-202MB: DINOv2-S + MegaDesc-T (Raw),Full Offline Pipeline,202.0,50.6,25.5,55.3,0.456,46.8,25.5,47.1,23.1,38.5,30.8,61.5,25.0,50.0,23.1,38.5,0.628,0.323
+ConvNeXt-Tiny@224 — rot8 Max-Rot TTA,Pretrained + TTA,111.5,246.1,8.5,31.9,0.292,46.8,8.9,47.1,7.7,30.8,7.7,69.2,12.5,50.0,7.7,38.5,0.518,0.275
+DINOv2-S-reg4@336 — rot8 Max-Rot TTA,Pretrained + TTA,88.2,31.8,23.4,48.9,0.429,44.7,23.6,45.2,15.4,23.1,38.5,69.2,25.0,50.0,15.4,38.5,0.548,0.284
+Single-89MB: + CSLS Hubness Reduction,Full Offline Pipeline,89.0,32.1,36.2,61.7,0.525,42.6,37.5,44.5,23.1,23.1,53.8,61.5,50.0,62.5,23.1,30.8,0.687,0.38
+DINOv2-S-reg4@336 — rot8 Mean-Pool TTA,Pretrained + TTA,88.2,31.8,25.5,46.8,0.431,42.6,26.7,44.5,23.1,30.8,30.8,53.8,37.5,62.5,15.4,30.8,0.551,0.29
+DINOv2-S-reg4@336 — FG Dense Patch Chamfer,Pretrained + TTA,88.2,31.8,23.4,51.1,0.423,42.6,24.8,43.3,23.1,53.8,30.8,53.8,37.5,50.0,7.7,15.4,0.58,0.299
+DINOv2-S-reg4@224 — ISNet Masked Crop,Preprocessing Ablation,88.2,14.8,23.4,38.3,0.401,42.6,23.6,42.1,30.8,46.2,23.1,69.2,25.0,37.5,15.4,15.4,0.534,0.274
+Single-89MB: DINOv2-S Head + Patch (Raw),Full Offline Pipeline,89.0,32.1,29.8,51.1,0.473,40.4,30.5,41.3,23.1,23.1,38.5,61.5,37.5,50.0,23.1,30.8,0.643,0.357
+"Custom MetricHead (DINOv2-S@336, flips=False) — Classifier",Custom Trained,89.0,32.1,34.0,55.3,0.495,38.3,35.6,39.4,23.1,23.1,46.2,61.5,50.0,50.0,23.1,23.1,0.615,0.35
+End-to-End Fine-Tuned DINOv2-S@224 (Last 2 Blocks),Custom Trained,89.0,15.1,21.3,51.1,0.423,38.3,21.6,37.0,23.1,38.5,23.1,61.5,25.0,25.0,15.4,23.1,0.615,0.309
+DINOv2-S-reg4@224 — PCA Major-Axis Aligned,Preprocessing Ablation,88.2,14.8,19.1,40.4,0.383,38.3,18.5,40.6,23.1,15.4,30.8,69.2,12.5,62.5,7.7,15.4,0.552,0.295
+"Custom MetricHead (DINOv2-S@336, flips=True) — Metric Emb",Custom Trained,89.0,32.1,27.7,55.3,0.462,36.2,28.6,37.5,23.1,23.1,30.8,61.5,37.5,50.0,23.1,15.4,0.643,0.35
+DINOv2-S-reg4@336 — ISNet Masked Crop,Preprocessing Ablation,88.2,31.8,21.3,42.6,0.399,34.0,21.6,35.6,23.1,46.2,30.8,38.5,25.0,50.0,7.7,7.7,0.549,0.273
+"Custom MetricHead (DINOv2-S@336, flips=True) — Chirality Test",Custom Trained,89.0,32.1,31.9,55.3,0.484,31.9,33.7,33.7,23.1,15.4,38.5,61.5,50.0,50.0,23.1,7.7,0.626,0.383
+DINOv2-S-reg4@336 — Raw Full Image,Preprocessing Ablation,88.2,31.8,17.0,40.4,0.35,31.9,16.6,33.7,23.1,30.8,15.4,38.5,12.5,50.0,15.4,15.4,0.528,0.272
+DINOv2-S-reg4@336 — ISNet Masked + LightNorm,Preprocessing Ablation,88.2,31.8,14.9,36.2,0.357,31.9,14.7,34.9,15.4,15.4,23.1,53.8,12.5,62.5,7.7,7.7,0.524,0.27
+DINOv2-S-reg4@336 — PCA Major-Axis Aligned,Preprocessing Ablation,88.2,31.8,17.0,34.0,0.367,27.7,16.6,28.6,15.4,30.8,30.8,46.2,12.5,37.5,7.7,0.0,0.544,0.276
+MegaDescriptor-T@224 — rot12 Max-Rot TTA,Pretrained + TTA,113.0,18.5,21.3,46.8,0.397,25.5,21.6,25.5,23.1,30.8,23.1,23.1,25.0,25.0,15.4,23.1,0.528,0.272
+End-to-End Fine-Tuned ConvNeXt-Tiny@224 (Last Stage),Custom Trained,112.5,246.4,19.1,46.8,0.388,25.5,18.5,24.3,7.7,30.8,38.5,46.2,12.5,12.5,15.4,7.7,0.582,0.294
+MegaDescriptor-S@224 — rot8 Max-Rot TTA,Pretrained + TTA,195.0,33.1,17.0,42.6,0.375,25.5,17.8,25.5,7.7,15.4,38.5,46.2,25.0,25.0,0.0,15.4,0.514,0.278
+ConvNeXt-Small@384 — rot8 Max-Rot TTA,Pretrained + TTA,198.0,697.3,12.8,42.6,0.331,21.3,12.7,21.6,15.4,7.7,15.4,46.2,12.5,25.0,7.7,7.7,0.519,0.276
+DINOv2-S-reg4@224 — Raw Full Image,Preprocessing Ablation,88.2,14.8,10.6,34.0,0.302,21.3,10.8,22.8,0.0,7.7,23.1,23.1,12.5,37.5,7.7,23.1,0.511,0.272
+DINOv2-S@224 — rot8 Max-Rot TTA,Pretrained + TTA,88.2,14.7,14.9,38.3,0.347,19.1,15.9,18.5,7.7,30.8,23.1,23.1,25.0,12.5,7.7,7.7,0.523,0.281
+Classical CV (Lab/HSV + Hu + Fourier),Classical,0.0,3.1,12.8,31.9,0.31,14.9,11.5,13.5,15.4,15.4,15.4,23.1,0.0,0.0,15.4,15.4,0.517,0.269

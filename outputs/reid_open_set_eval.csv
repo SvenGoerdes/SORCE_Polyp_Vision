@@ -1,0 +1,8 @@
+method,trials,top1_auroc,top1_best_new_f1,top1_tpr_at_10fpr,comb_margin_auroc,comb_best_new_f1,opt_threshold
+DINOv2-S-reg4@336 — Raw Full Image,611,0.528,0.272,8.5,0.526,0.273,0.781
+DINOv2-S-reg4@336 — ISNet Masked Crop,611,0.549,0.273,13.8,0.553,0.278,0.811
+DINOv2-S-reg4@336 — rot12+Persp Max-Rot TTA,611,0.544,0.277,9.6,0.547,0.282,0.893
+"Custom MetricHead (DINOv2-S@336, flips=False) — Classifier",611,0.615,0.35,30.9,0.603,0.311,0.446
+Single-89MB: + CSLS + Batch Area Prior (Winner-Lite),611,0.727,0.459,44.7,0.7,0.427,0.094
+Dual-202MB: + CSLS + Batch Area (w=0.14),611,0.733,0.463,42.6,0.709,0.441,0.036
+"Dual-202MB: + CSLS + Batch Area (w=0.20, Champion)",611,0.726,0.455,44.7,0.709,0.419,0.061

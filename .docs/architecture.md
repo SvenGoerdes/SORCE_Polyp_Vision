@@ -27,6 +27,7 @@ SORCE Polyp Vision measures coral fragment projected planar area ($\text{cm}^2$)
 │   ├── ruler.py                 # 3-type automatic scale calibrator (blue_slate, tank_banger, grid_slate)
 │   ├── segmenters.py            # Offline segmenters (BiRefNet ONNX, ISNet ONNX, SAM 2.1 Tiny, FastSAM-s, YOLOE-11s, OpenCV)
 │   ├── cloud_and_sam3.py        # Google Gemini 4 Carbon (google-genai) & Meta SAM 3 MPS wrappers
+│   ├── reid.py                  # Offline Individual Coral Re-ID (DINOv2-S + CosineMetricHead + MegaDesc-T + Hungarian)
 │   ├── metrics.py               # MAE, MAPE, R², Pearson r, Bland–Altman LoA
 │   └── viz.py                   # Validation plots, unified leaderboard & mask overlay renderers
 ├── scripts/
@@ -35,8 +36,8 @@ SORCE Polyp Vision measures coral fragment projected planar area ($\text{cm}^2$)
 │   ├── build_notebook_01.py                 # Reproducible Notebook 01 generator
 │   ├── build_notebook_02.py                 # Reproducible Notebook 02 generator
 │   └── run_notebook.py                      # Headless in-process notebook runner
-├── notebooks/                   # Executed benchmark & validation notebooks (01 & 02)
-└── outputs/                     # Committed benchmark CSVs (60/64-img) & validation figures
+├── notebooks/                   # Executed benchmark & validation notebooks (01, 02 & 03 Re-ID)
+└── outputs/                     # Committed benchmark CSVs (60/64-img, Re-ID) & validation figures
 ```
 
 ## 3. Validated Core Processing Pipeline (9-Pipeline Benchmark)
@@ -74,3 +75,4 @@ FastAPI Local Sidecar (src/polyp_vision/api/, loopback 127.0.0.1:<ephemeral>)
 - **Ticket `0004`:** Frontend Core (`frontend/` React + Vite + Tailwind): Batch Import & Folder Mapper + Interactive Review Workbench Canvas (polygon+hole overlay, 1-click SAM2 add/remove points, 2-point ruler tool, health chips).
 - **Ticket `0005`:** Frontend Longitudinal Analytics Dashboard (growth curves with replant splits, survival heatmap, anomaly alerts, SLM brief) & Export UI.
 - **Ticket `0006`:** Tauri v2 Windows desktop sidecar wrapper, Aikido security audit, and full Playwright E2E regression suite.
+- **Ticket `0007`:** Offline Individual Coral Re-ID Auto-Matching (`reid.py` API, SQLite `coral_embeddings` + incremental `<1 MB` `CosineMetricHead`, New-vs-Existing Nursery & Today-default Date UX, Side-by-Side `MatchReviewView` with Top-3 picker, swap helper & open-set new/replant coral handling).
