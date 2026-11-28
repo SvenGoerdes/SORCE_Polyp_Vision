@@ -1,0 +1,18 @@
+# `.docs/` — Project Memory Layer
+
+This directory is the persistent knowledge base for humans and AI coding agents (Antigravity/Gemini, Claude Code, Codex) working in parallel Orca worktrees.
+
+## Structure
+
+- [architecture.md](architecture.md) — Current codebase map, pipeline architecture, offline constraints, and module boundaries.
+- [decisions.md](decisions.md) — Architecture Decision Records (ADRs) and validated scientific/engineering findings.
+- [tickets/](tickets/README.md) — Active backlog and implementation tickets (`NNNN-short-slug.md`).
+
+## How Agents Should Use This Folder
+
+1. **Read before building:** Before starting any ticket or refactor, read `architecture.md`, relevant entries in `decisions.md`, and the target ticket in `tickets/`.
+2. **Write back what matters:**
+   - Added a new module, UI, service, or data schema? Update `architecture.md`.
+   - Made a non-obvious technical tradeoff or discovered a data/runtime quirk? Append an ADR to `decisions.md`.
+   - Started, blocked, or finished a ticket? Update its file in `tickets/`.
+3. **Keep it high-signal:** Prefer concise tables, exact file paths, and bulleted rationale over long prose. Outdated docs are worse than missing docs—fix inaccuracies immediately when you spot them.

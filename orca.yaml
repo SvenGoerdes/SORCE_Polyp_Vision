@@ -1,0 +1,27 @@
+# Orca workspace configuration for parallel Git worktrees (https://orca.dev/)
+# Docs: each new worktree runs `scripts.setup` before launching agents.
+
+scripts:
+  setup: |
+    set -euo pipefail
+    uv sync --python 3.12
+    if [ ! -f .env ] && [ -f .env.example ]; then
+      echo "Note: .env not found in this worktree. Copy your local .env if running cloud/Gemini scripts."
+    fi
+  archive: |
+    echo "Archiving SORCE Polyp Vision worktree."
+
+setupAgentStartupPolicy: wait-for-setup
+
+defaultTabs:
+  - title: Agent
+  - title: Git status
+    command: git status --short
+
+# Share heavy gitignored datasets, model weights, and caches across parallel worktrees
+# so each worktree doesn't duplicate ~870 MB of files or re-download ONNX/PyTorch weights.
+worktree:
+  sharedDirectories:
+    - Data
+    - models
+    - .cache
