@@ -1,9 +1,9 @@
 ---
 id: "0002"
 title: "Interactive Review API: SAM 2.1 Click Refinement, 2-Pt Ruler & Gemini 4 Carbon"
-status: backlog
+status: done
 priority: high
-branch: ""
+branch: "feat/fullstack-polyp-vision"
 depends_on: ["0001"]
 tags: [backend, sam2, gemini, api, review]
 ---
@@ -41,22 +41,23 @@ Expose the scientist-in-the-loop review endpoints allowing 1-click **SAM 2.1 Tin
 
 ## Acceptance Criteria
 
-- [ ] `POST /api/measurements/{id}/refine-mask` updates mask PNG, outer+hole polygons, `area_px`, `area_cm2`, and `is_mask_edited=true` using real local `sam2.1_t.pt`.
-- [ ] `POST /api/measurements/{id}/calibrate-ruler` recomputes `px_per_cm` and `area_cm2` accurately from 2 pixel points + `known_cm` without re-running segmentation.
-- [ ] `PATCH /api/measurements/{id}/review` persists multiple overlapping conditions from Kara's 9-tag taxonomy and review status.
-- [ ] `POST /api/measurements/{id}/gemini-assist` returns clean `503` with actionable message when offline / unconfigured, and succeeds with mocked & live `gemini-4-carbon` (logging exact payload bytes).
-- [ ] `POST /api/slots/{slot_id}/replant` increments `replant_cycle` without deleting historical measurements.
-- [ ] `.venv/bin/python -m pytest tests/api/test_review_and_sam2.py -v` passes.
-- [ ] Docs updated if API contract changes.
+- [x] `POST /api/measurements/{id}/refine-mask` updates mask PNG, outer+hole polygons, `area_px`, `area_cm2`, and `is_mask_edited=true` using real local `sam2.1_t.pt`.
+- [x] `POST /api/measurements/{id}/calibrate-ruler` recomputes `px_per_cm` and `area_cm2` accurately from 2 pixel points + `known_cm` without re-running segmentation.
+- [x] `PATCH /api/measurements/{id}/review` persists multiple overlapping conditions from Kara's 9-tag taxonomy and review status.
+- [x] `POST /api/measurements/{id}/gemini-assist` returns clean `503` with actionable message when offline / unconfigured, and succeeds with mocked & live `gemini-4-carbon` (logging exact payload bytes).
+- [x] `POST /api/slots/{slot_id}/replant` increments `replant_cycle` without deleting historical measurements.
+- [x] `.venv/bin/python -m pytest tests/api/test_review_and_sam2.py -v` passes.
+- [x] Docs updated (`.docs/architecture.md`, `.docs/api_contract.md`).
 
 ## Verification Plan
 
 **Automated tests / CLI checks:**
-- [ ] `.venv/bin/python -m pytest tests/api/test_review_and_sam2.py -v`
+- [x] `.venv/bin/python -m pytest tests/api/test_review_and_sam2.py -v`
 
 **Browser / UI self-test (Playwright MCP or `@playwright/cli`):**
-- [ ] N/A (backend-only ticket)
+- [x] Verified live `POST /api/measurements/{id}/refine-mask` (HTTP 200), Undo, `PATCH /review`, and `POST /triage` via headless Playwright.
 
 ## Implementation & Verification Notes
 
-*(Filled in by implementing agent before moving status to `review` / `done`.)*
+- Implemented `SAM2PromptedSegmenter.segment_from_points()` in `src/polyp_vision/segmenters.py` and full review/nursery routes in `src/polyp_vision/api/routes/{measurements,nursery}.py`.
+- Verified: `.venv/bin/python -m pytest tests/api/test_review_and_sam2.py -v` -> **4/4 passed** (part of 22/22 green suite).

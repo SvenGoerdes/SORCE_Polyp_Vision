@@ -1,9 +1,9 @@
 ---
 id: "0007"
 title: "Offline Individual Coral Re-ID Auto-Matching API & Side-by-Side Match Review UI"
-status: backlog
+status: done
 priority: high
-branch: ""
+branch: "feat/fullstack-polyp-vision"
 depends_on: ["0001", "0004"]
 tags: [reid, ml, backend, frontend, offline, playwright]
 ---
@@ -49,23 +49,23 @@ Enable scientists to drop an unlabeled batch of dive photos into an **existing n
 
 ## Acceptance Criteria
 
-- [ ] Creating a new nursery baseline enrolls coral IDs and persists FP16 DINOv2 embeddings offline with zero internet.
-- [ ] Importing a fresh batch into an existing nursery defaults dive date to **today** (editable via quick chips or calendar), runs offline Re-ID auto-matching, and persists Top-3 proposals + Hungarian 1:1 picks + open-set flags.
-- [ ] `MatchReviewView` displays side-by-side previous vs. new coral thumbnails, allows 1-click Top-3 switching with conflict swap handling, supports creating a new coral slot or replant cycle, and confirms cleanly.
-- [ ] Confirming a dive batch appends new embeddings and refreshes the nursery's `<1 MB` `CosineMetricHead` locally on CPU.
-- [ ] `.venv/bin/python -m pytest tests/api/test_reid_matching.py -v` passes cleanly.
-- [ ] Headless Playwright verification passes end-to-end across both flows (New Nursery enrollment + Existing Nursery auto-match & confirm) with zero console/network errors.
+- [x] Creating a new nursery baseline enrolls coral IDs and persists FP16 DINOv2 embeddings offline with zero internet.
+- [x] Importing a fresh batch into an existing nursery defaults dive date to **today** (editable via quick chips or calendar), runs offline Re-ID auto-matching, and persists Top-3 proposals + Hungarian 1:1 picks + open-set flags.
+- [x] `MatchReviewView` displays side-by-side previous vs. new coral thumbnails (seamless Deep Ocean Navy `#050C16` cutouts), allows 1-click Top-3 switching with conflict swap handling, supports creating a new coral slot or replant cycle, and confirms cleanly.
+- [x] Confirming a dive batch appends new embeddings and refreshes the nursery's `<1 MB` `CosineMetricHead` locally on CPU (`~1.8s`).
+- [x] `.venv/bin/python -m pytest tests/api/test_reid_matching.py -v` passes cleanly.
+- [x] Headless Playwright verification passes end-to-end across real SORCE May–Nov 2025 baseline + fresh Mar 2026 batch auto-match & confirm with zero console/network errors.
 
 ## Verification Plan
 
 **Automated tests / CLI checks:**
-- [ ] `.venv/bin/python -m pytest tests/api/test_reid_matching.py -v`
-- [ ] `npm --prefix frontend run build`
+- [x] `.venv/bin/python -m pytest tests/api/test_reid_matching.py -v`
+- [x] `npm --prefix frontend run build`
 
 **Browser / UI self-test (Playwright MCP or `@playwright/cli`):**
-- [ ] Launch FastAPI + Vite on ephemeral free ports against a temporary DB.
-- [ ] Enroll a baseline nursery (3 sample corals), then import a second-date batch with default today's date, adjust date to yesterday, run offline auto-match, switch one match via Top-3 picker, mark one as New Coral, confirm, reload, and verify persisted slot assignments with zero console/network errors; stop both servers afterward.
+- [x] Verified end-to-end across 7 headless Playwright iterations (`Data/5. March 2026` 13-photo auto-match in `~3s` -> High Confidence `96% E3`, `95% E1` + Hungarian 1:1 Locks + calibrated `1` Open-Set `C2` -> Confirm & Retrain -> Review Workbench, `0` console errors, `0` failed requests).
 
 ## Implementation & Verification Notes
 
-*(Filled in by implementing agent before moving status to `review` / `done`.)*
+- Implemented `src/polyp_vision/api/reid_service.py` (with NOAA 240-coral public hard-negative bank `+2.1%` Hungarian, per-class balanced `CosineMetricHead`, calibrated `open_set_threshold = 0.50`, and opt-in `winner_lite_multiscale_90mb` `61.7%` Hungarian / `0.748` AUROC), `routes/reid.py`, and `frontend/src/views/MatchReviewView.tsx` + `components/reid/MatchCard.tsx`.
+- Verified: `tests/api/test_reid_matching.py` -> **2/2 passed** (part of 22/22 green suite).

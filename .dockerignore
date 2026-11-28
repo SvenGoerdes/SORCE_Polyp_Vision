@@ -1,0 +1,49 @@
+# Git & metadata
+.git
+.gitignore
+.github
+
+# Local Python environments & caches
+.venv
+__pycache__
+*.py[cod]
+*.egg-info
+.pytest_cache
+.ruff_cache
+
+# Unpublished field imagery, model weights, runtime DB & secrets
+Data
+Data/**
+models
+models/**
+weights
+*.pt
+*.pth
+*.onnx
+*.safetensors
+*.bin
+*.gguf
+.polyp_vision_data
+.polyp_vision_data/**
+.env
+.env.*
+!.env.example
+
+# Frontend build / desktop artifacts
+frontend/node_modules
+frontend/dist
+frontend/src-tauri/target
+
+# Research notebooks, benchmark outputs & scratch builds
+notebooks
+outputs
+dist
+build
+*.spec
+runs
+
+# Docs, agent configs & OS junk
+.docs
+.agents
+.DS_Store
+Thumbs.db

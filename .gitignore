@@ -14,8 +14,9 @@ __pycache__/
 # Jupyter
 .ipynb_checkpoints/
 
-# Raw SORCE academic dataset (unpublished imagery, ~370MB)
-Data/
+# Raw SORCE academic dataset (unpublished imagery, ~370MB; anchored at repo root so distil_labs/data/ is tracked)
+/Data
+/Data/
 
 # Model weights & caches
 *.pt
@@ -25,12 +26,30 @@ Data/
 *.bin
 *.gguf
 *.ts
+!frontend/**/*.ts
+!frontend/*.ts
+/models
 models/
 weights/
 
-# Experiment scratch outputs
+# Experiment scratch outputs & browser test logs
 outputs/debug_overlays/
-runs/
+/runs/
+.playwright-mcp/
+
+# Local app runtime data (SQLite, masks, crops, Parquet, per-nursery adapters)
+.polyp_vision_data
+.polyp_vision_data/
+
+# Frontend & Tauri build artifacts
+frontend/node_modules/
+frontend/dist/
+frontend/src-tauri/target/
+
+# PyInstaller sidecar builds
+dist/
+build/
+*.spec
 
 # OS
 .DS_Store

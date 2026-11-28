@@ -1,0 +1,240 @@
+{
+  "hardware": {
+    "platform": "macOS-26.6.2-arm64-arm-64bit",
+    "machine": "arm64",
+    "cpu_count": 18,
+    "pytorch_version": "2.15.0",
+    "mps_available": true,
+    "onnxruntime_version": "1.32.0",
+    "onnxruntime_providers": [
+      "CoreMLExecutionProvider",
+      "AzureExecutionProvider",
+      "CPUExecutionProvider"
+    ]
+  },
+  "benchmark_dataset": {
+    "folder": "Data/5. March 2026",
+    "n_images": 13,
+    "tta_mode": "rot12_persp",
+    "n_tta_views": 16,
+    "reid_backbone": "vit_small_patch14_reg4_dinov2.lvd142m@336",
+    "seg_model": "isnet-general-use.onnx"
+  },
+  "quality_gate_thresholds": {
+    "area_r2_min": 0.985,
+    "area_mape_max": 7.0,
+    "area_median_ape_max": 5.8,
+    "reid_hungarian_pct_min": 55.3,
+    "reid_top3_pct_min": 66.0,
+    "reid_openset_auroc_min": 0.72
+  },
+  "all_quality_gates_passed": true,
+  "mps_vs_cpu_parity_60img": {
+    "n_images": 60,
+    "mean_embedding_cosine_mps_vs_cpu": 0.999902,
+    "min_embedding_cosine_mps_vs_cpu": 0.993941,
+    "max_area_diff_cm2_mps_vs_cpu": 0.0053
+  },
+  "latency_13img": {
+    "baseline_cpu_only": {
+      "mode": "cpu_only",
+      "pipeline": "baseline",
+      "device_seg": "cpu_onnx_rembg",
+      "device_reid": "cpu_fp32",
+      "tta_mode": "rot12_persp",
+      "n_images": 13,
+      "warmup_ms": 10462.7,
+      "total_13img_ms": 14492.5,
+      "per_image_ms": 1114.8,
+      "steps_mean_ms": {
+        "load": 43.1,
+        "ruler": 26.3,
+        "seg": 493.7,
+        "mask_crop": 92.3,
+        "reid_embed": 459.0,
+        "hungarian_batch": 4.64
+      },
+      "steps_total_13img_ms": {
+        "load": 560.7,
+        "ruler": 342.0,
+        "seg": 6418.2,
+        "mask_crop": 1199.7,
+        "reid_embed": 5966.9,
+        "hungarian_batch": 4.64
+      }
+    },
+    "fast_cpu_only": {
+      "mode": "cpu_only",
+      "pipeline": "fast_coral_pipeline",
+      "device_seg": "cpu_onnx",
+      "device_reid": "cpu_fp32",
+      "tta_mode": "rot12_persp",
+      "config": {
+        "isnet_sessions": 1,
+        "isnet_intra_threads": 4,
+        "reid_batch_size": 32,
+        "overlap_reid": true
+      },
+      "n_images": 13,
+      "warmup_ms": 1360.8,
+      "warmup_breakdown_ms": {
+        "isnet_warmup_ms": 1038.0,
+        "reid_warmup_ms": 322.8,
+        "total_warmup_ms": 1360.8
+      },
+      "total_13img_ms": 8673.9,
+      "per_image_ms": 667.2,
+      "steps_mean_ms": {
+        "load": 46.18,
+        "ruler": 36.5,
+        "seg": 652.89,
+        "mask_crop": 71.01,
+        "reid_embed": 610.81,
+        "hungarian_batch": 28.58
+      },
+      "steps_sum_work_ms": {
+        "load": 600.35,
+        "ruler": 474.53,
+        "seg": 8487.54,
+        "mask_crop": 923.17,
+        "reid_embed": 7940.58,
+        "hungarian_batch": 28.58
+      }
+    },
+    "baseline_mps_auto": {
+      "mode": "mps_auto",
+      "pipeline": "baseline",
+      "device_seg": "cpu_onnx_rembg",
+      "device_reid": "mps_fp32",
+      "tta_mode": "rot12_persp",
+      "n_images": 13,
+      "warmup_ms": 2122.5,
+      "total_13img_ms": 10452.2,
+      "per_image_ms": 804.0,
+      "steps_mean_ms": {
+        "load": 44.1,
+        "ruler": 26.4,
+        "seg": 487.9,
+        "mask_crop": 92.3,
+        "reid_embed": 152.9,
+        "hungarian_batch": 4.61
+      },
+      "steps_total_13img_ms": {
+        "load": 573.3,
+        "ruler": 343.8,
+        "seg": 6343.3,
+        "mask_crop": 1199.4,
+        "reid_embed": 1987.5,
+        "hungarian_batch": 4.61
+      }
+    },
+    "fast_mps_auto": {
+      "mode": "mps_auto",
+      "pipeline": "fast_coral_pipeline",
+      "device_seg": "coreml_nn_onnx",
+      "device_reid": "mps_fp16",
+      "tta_mode": "rot12_persp",
+      "config": {
+        "isnet_sessions": 2,
+        "isnet_intra_threads": 4,
+        "reid_batch_size": 64,
+        "overlap_reid": true
+      },
+      "n_images": 13,
+      "warmup_ms": 299.5,
+      "warmup_breakdown_ms": {
+        "isnet_warmup_ms": 242.0,
+        "reid_warmup_ms": 57.5,
+        "total_warmup_ms": 299.5
+      },
+      "total_13img_ms": 1532.8,
+      "per_image_ms": 117.9,
+      "steps_mean_ms": {
+        "load": 48.11,
+        "ruler": 67.38,
+        "seg": 261.85,
+        "mask_crop": 74.72,
+        "reid_embed": 41.98,
+        "hungarian_batch": 26.45
+      },
+      "steps_sum_work_ms": {
+        "load": 625.49,
+        "ruler": 875.99,
+        "seg": 3404.02,
+        "mask_crop": 971.38,
+        "reid_embed": 545.7,
+        "hungarian_batch": 26.45
+      }
+    },
+    "speedup": {
+      "cpu_only_vs_baseline_cpu": 1.67,
+      "mps_auto_vs_baseline_mps": 6.82,
+      "mps_auto_vs_baseline_cpu": 9.45
+    }
+  },
+  "quality_gate_verification": {
+    "mps_auto": {
+      "mode": "mps_auto",
+      "full_60img_wall_ms": 5935.16,
+      "full_60img_per_img_ms": 98.92,
+      "ruler_accuracy_60": "60/60",
+      "area_47": {
+        "r2": 0.9869,
+        "mape_pct": 6.94,
+        "median_ape_pct": 5.6,
+        "mae_cm2": 2.316,
+        "within_10pct": 85.1,
+        "within_15pct": 91.5,
+        "passed": true
+      },
+      "reid_47": {
+        "n_queries": 47,
+        "hungarian_pct": 55.3,
+        "top3_pct": 66.0,
+        "top1_pct": 44.7,
+        "mrr": 0.593,
+        "macro_hungarian_pct": 54.8,
+        "openset_auroc": 0.727,
+        "openset_f1": 0.464,
+        "passed": true
+      },
+      "all_passed": true
+    },
+    "cpu_only": {
+      "mode": "cpu_only",
+      "full_60img_wall_ms": 39935.53,
+      "full_60img_per_img_ms": 665.59,
+      "ruler_accuracy_60": "60/60",
+      "area_47": {
+        "r2": 0.9869,
+        "mape_pct": 6.94,
+        "median_ape_pct": 5.6,
+        "mae_cm2": 2.316,
+        "within_10pct": 85.1,
+        "within_15pct": 91.5,
+        "passed": true
+      },
+      "reid_47": {
+        "n_queries": 47,
+        "hungarian_pct": 55.3,
+        "top3_pct": 66.0,
+        "top1_pct": 44.7,
+        "mrr": 0.589,
+        "macro_hungarian_pct": 54.8,
+        "openset_auroc": 0.721,
+        "openset_f1": 0.464,
+        "passed": true
+      },
+      "all_passed": true
+    }
+  },
+  "optimizations_applied": [
+    "Direct ONNX Runtime ISNet session requesting only ['output_image'] (skips 11 unused side-supervision/feature-map tensors + rembg PIL LANCZOS/float64 double-alloc overhead)",
+    "CoreMLExecutionProvider (NeuralNetwork, MLComputeUnits=ALL, RequireStaticInputShapes=1, cached in models/.cache/coreml_isnet_nn) with 2 concurrent sessions on Apple Silicon",
+    "Hardware-partitioned CPUExecutionProvider (1 session x intra=4, allow_spinning=0) overlapped cleanly with PyTorch CPU DINOv2-S + cv2.setNumThreads(1) for zero L2/L3 cache thrashing",
+    "Zero-redundant 1024px mask/crop reuse: compute ISNet mask once, derive exact-equivalent native area_px/bbox and 384x384 masked coral crop directly without 4000x3000 mask allocation",
+    "Fused single-pass batched DINOv2-S inference (forward_features + forward_head) yielding both 16-view rot12_persp TTA embeddings and view-0 foreground patch tokens in one forward pass (MPS FP16 / CPU FP32)",
+    "Fast cv2.boundingRect tight-cropping & shared-canvas multi-angle TTA generation",
+    "4-stage Producer-Consumer pipelining (I/O+Ruler -> Pure ISNet ONNX -> Parallel Mask Postproc+Crop+TTA -> Batched Fused DINOv2-S) eliminating CPU stalls on CoreML/ORT session threads"
+  ]
+}

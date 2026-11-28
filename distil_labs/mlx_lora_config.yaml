@@ -1,0 +1,31 @@
+model: /Users/sven.goerdes/orca/workspaces/SORCE_Polyp_Vision/archerfish/models/.cache/huggingface/hub/models--Qwen--Qwen3-4B-Instruct-2507/snapshots/cdbee75f17c01a7cc42f958dc650907174af0554
+train: true
+fine_tune_type: lora
+optimizer: adamw
+data: /Users/sven.goerdes/orca/workspaces/SORCE_Polyp_Vision/archerfish/models/distil_labs/mlx_data
+seed: 137
+num_layers: 16
+batch_size: 2
+grad_accumulation_steps: 2
+iters: 330
+val_batches: 12
+learning_rate: 8.0e-05
+lr_schedule:
+  name: cosine_decay
+  warmup: 12
+  arguments:
+  - 8.0e-05
+  - 318
+  - 5.0e-06
+steps_per_report: 30
+steps_per_eval: 60
+save_every: 110
+adapter_path: /Users/sven.goerdes/orca/workspaces/SORCE_Polyp_Vision/archerfish/models/distil_labs/mlx_qwen3_4b_adapter
+max_seq_length: 2048
+grad_checkpoint: false
+mask_prompt: true
+lora_parameters:
+  rank: 16
+  scale: 2.0
+  dropout: 0.05
+resume_adapter_file: /Users/sven.goerdes/orca/workspaces/SORCE_Polyp_Vision/archerfish/models/distil_labs/mlx_qwen3_4b_adapter/adapters.safetensors

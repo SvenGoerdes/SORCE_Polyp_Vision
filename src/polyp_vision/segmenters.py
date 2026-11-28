@@ -503,3 +503,153 @@ class SAM2PromptedSegmenter:
             device=self.device,
             confidence=1.0,
         )
+
+    def segment_from_points(
+        self,
+        bgr: np.ndarray,
+        points: list[tuple[float, float]] | list[list[float]],
+        labels: list[int],
+        prompt_bbox: tuple[int, int, int, int] | None = None,
+        exclude_mask: np.ndarray | None = None,
+    ) -> SegmentationResult:
+        """Interactive scientist point-click refinement using local SAM 2.1 Tiny.
+
+        Scales native pixel clicks to ``work_width``, keeps ALL connected components containing
+        any positive click (``label == 1``), excludes persisted ``ruler_mask`` (``exclude_mask``),
+        and preserves interior branch holes for accurate projected planar area.
+        """
+        t0 = time.perf_counter()
+        H, W = bgr.shape[:2]
+
+        if len(points) != len(labels):
+            raise ValueError(
+                f"points and labels length mismatch: {len(points)} != {len(labels)}"
+            )
+        if not points:
+            ms = (time.perf_counter() - t0) * 1000.0
+            return SegmentationResult(
+                model_name=self.name,
+                mask=np.zeros((H, W), dtype=bool),
+                bbox=None,
+                area_px=0,
+                inference_ms=ms,
+                device=self.device,
+                confidence=0.0,
+                notes="No prompt points provided",
+            )
+
+        scale = self.work_width / float(W) if W > self.work_width else 1.0
+        img = (
+            cv2.resize(bgr, (int(W * scale), int(H * scale)), interpolation=cv2.INTER_AREA)
+            if scale != 1.0
+            else bgr
+        )
+        h, w = img.shape[:2]
+
+        scaled_points: list[list[int]] = []
+        scaled_labels: list[int] = []
+        pos_points_small: list[tuple[int, int]] = []
+        for pt, lbl in zip(points, labels):
+            sx = int(np.clip(round(float(pt[0]) * scale), 0, w - 1))
+            sy = int(np.clip(round(float(pt[1]) * scale), 0, h - 1))
+            lbl_int = 1 if int(lbl) == 1 else 0
+            scaled_points.append([sx, sy])
+            scaled_labels.append(lbl_int)
+            if lbl_int == 1:
+                pos_points_small.append((sx, sy))
+
+        kwargs: dict[str, Any] = {
+            "points": [scaled_points],
+            "labels": [scaled_labels],
+            "device": self.device,
+            "verbose": False,
+        }
+        if prompt_bbox is not None:
+            x1, y1, x2, y2 = [int(round(float(v) * scale)) for v in prompt_bbox]
+            box_scaled = [
+                int(np.clip(x1, 0, w - 1)),
+                int(np.clip(y1, 0, h - 1)),
+                int(np.clip(x2, 0, w - 1)),
+                int(np.clip(y2, 0, h - 1)),
+            ]
+            if box_scaled[2] > box_scaled[0] and box_scaled[3] > box_scaled[1]:
+                kwargs["bboxes"] = [box_scaled]
+
+        res = self.model.predict(img, **kwargs)[0]
+        if res.masks is None or len(res.masks.data) == 0:
+            ms = (time.perf_counter() - t0) * 1000.0
+            return SegmentationResult(
+                model_name=self.name,
+                mask=np.zeros((H, W), dtype=bool),
+                bbox=prompt_bbox,
+                area_px=0,
+                inference_ms=ms,
+                device=self.device,
+                confidence=0.0,
+                notes="SAM2 returned no mask",
+            )
+
+        m_small = res.masks.data[0].cpu().numpy() > 0.5
+        if m_small.shape != (h, w):
+            m_small = cv2.resize(m_small.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0
+
+        ex_small: np.ndarray | None = None
+        if exclude_mask is not None:
+            ex_small = (
+                cv2.resize(exclude_mask.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0
+            )
+            m_small = m_small & (~ex_small)
+
+        # Keep ALL connected components containing any positive click (preserves interior holes!)
+        if pos_points_small:
+            num_cc, cc_labels = cv2.connectedComponents(m_small.astype(np.uint8), connectivity=8)
+            keep_cc: set[int] = set()
+            if num_cc > 1:
+                for px, py in pos_points_small:
+                    lbl_val = int(cc_labels[py, px])
+                    if lbl_val > 0:
+                        keep_cc.add(lbl_val)
+                        continue
+                    # Small fallback search radius (4px) if click landed 1-2px off mask edge after scaling
+                    r = 4
+                    y0, y1_r = max(0, py - r), min(h, py + r + 1)
+                    x0, x1_r = max(0, px - r), min(w, px + r + 1)
+                    patch = cc_labels[y0:y1_r, x0:x1_r]
+                    nz_ys, nz_xs = np.where(patch > 0)
+                    if len(nz_xs) > 0:
+                        dists = (nz_xs + x0 - px) ** 2 + (nz_ys + y0 - py) ** 2
+                        best_k = int(np.argmin(dists))
+                        keep_cc.add(int(patch[nz_ys[best_k], nz_xs[best_k]]))
+            if keep_cc:
+                coral_small = np.isin(cc_labels, list(keep_cc))
+            else:
+                coral_small = (
+                    _keep_primary_coral_component(m_small, exclude_mask=ex_small)
+                    if m_small.any()
+                    else np.zeros((h, w), dtype=bool)
+                )
+        else:
+            coral_small = (
+                _keep_primary_coral_component(m_small, exclude_mask=ex_small)
+                if m_small.any()
+                else np.zeros((h, w), dtype=bool)
+            )
+
+        mask_full = (
+            cv2.resize(coral_small.astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST) > 0
+            if scale != 1.0
+            else coral_small
+        )
+        if exclude_mask is not None:
+            mask_full = mask_full & (~(exclude_mask.astype(bool)))
+
+        ms = (time.perf_counter() - t0) * 1000.0
+        return SegmentationResult(
+            model_name=self.name,
+            mask=mask_full,
+            bbox=_mask_to_bbox(mask_full),
+            area_px=int(mask_full.sum()),
+            inference_ms=ms,
+            device=self.device,
+            confidence=1.0,
+        )

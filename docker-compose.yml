@@ -1,0 +1,40 @@
+services:
+  polyp-vision:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: sorce-polyp-vision:local
+    container_name: sorce-polyp-vision
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${POLYP_PORT:-8000}:8000"
+    volumes:
+      - ./Data:/app/Data:ro
+      - ./models:/app/models
+      - ./.polyp_vision_data:/app/.polyp_vision_data
+    environment:
+      POLYP_REPO_ROOT: /app
+      POLYP_DATA_DIR: /app/.polyp_vision_data
+      POLYP_MODELS_DIR: /app/models
+      U2NET_HOME: /app/models/rembg
+      HF_HOME: /app/models/.cache/huggingface
+      POLYP_SLM_URL: ${POLYP_SLM_URL:-http://host.docker.internal:11434/v1}
+      POLYP_SLM_MODEL: ${POLYP_SLM_MODEL:-sorce-coral-triage}
+      POLYP_API_TOKEN: ${POLYP_API_TOKEN:-}
+    env_file:
+      - path: .env
+        required: false
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 25s
+      retries: 3

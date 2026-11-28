@@ -1,0 +1,95 @@
+base:
+  task: question-answering
+  student_model_name: Qwen3-4B-Instruct-2507
+  teacher_model_name: zai.glm-5.3-low-thinking
+  enable_thinking: false
+  variable_system_prompt: false
+  random_seed: 42
+  llm_num_parallel_requests: 16
+evaluation:
+  llm_as_a_judge_model_name: zai.glm-5.3-low-thinking
+synthgen:
+  train_generation_target: 768
+  test_generation_target: 0
+  use_traces_as_context: false
+  generation_in_single_call: 4
+  generation_iteration_size: 128
+  num_positive_exemplars_per_generation: 3
+  validation_max_total_length: 12000
+  validation_similarity_threshold: 0.92
+  teacher_temperature: 0.65
+  output_is_json: true
+  validation_instructions: 'Verify the generated example strictly and reject if ANY check fails:
+
+    1. Both user input and assistant output parse as valid JSON objects with all required keys for the
+    declared task ("coral_triage" or "dive_brief").
+
+    2. For coral_triage: if prev_area_cm2 is a positive number, verify growth_pct is within 0.3 percentage
+    points of ((curr_area_cm2 - prev_area_cm2) / prev_area_cm2) * 100. Verify ruler_type is in {blue_slate,
+    tank_banger, grid_slate, unknown}, conditions only uses Kara''s 9 allowed tags, and decision/priority
+    strictly follow the rules (in particular: systematic negative nursery median + coral drop -> recalibrate_ruler;
+    genuine individual drop <= -25% with nursery_median_growth_pct >= -5% and ruler_confidence >= 0.80
+    -> urgent_dive_inspect; is_duplicate true -> flag_recheck; unverified is_possible_new true or reid_confidence
+    < 0.65 -> flag_recheck; healthy >= 85 cm2 -> replant_candidate).
+
+    3. For dive_brief: verify alert_level strictly follows the numeric thresholds (critical if disease_pct
+    >= 5 or bleaching_pct >= 15 or survival_pct < 75; elevated if 5 <= bleaching_pct < 15 or 0.5 < disease_pct
+    < 5 or 75 <= survival_pct < 88 or systematic calibration anomaly or negative growth or >= 3 flagged_slots;
+    normal otherwise), and verify no hallucinated slot_codes appear in action_items.'
+  mutators:
+  - name: scenario
+    description: which SORCE task and decision/alert scenario the example represents
+    target_distribution:
+    - 14
+    - 12
+    - 8
+    - 14
+    - 8
+    - 10
+    - 12
+    - 7
+    - 8
+    - 7
+    values:
+    - a coral_triage measurement with field_note set to empty string showing normal healthy growth or
+      clean baseline that yields decision accept
+    - a coral_triage systematic calibration dip with field_note set to empty string where growth_pct is
+      -22% to -45% alongside a similar negative nursery_median_growth_pct (-18% to -38%) and low or moderate
+      ruler_confidence (0.55 to 0.82), yielding recalibrate_ruler
+    - a coral_triage isolated scale calibration failure with ruler_confidence below 0.60 or unknown ruler_type
+      and implausible area shift, yielding recalibrate_ruler
+    - a coral_triage genuine individual coral decline with field_note set to empty string (growth_pct
+      -28% to -65% or curr_area_cm2 0.0) while nursery_median_growth_pct is positive (+4% to +20%) and
+      ruler_confidence is high (0.88 to 0.98), yielding urgent_dive_inspect
+    - a coral_triage health emergency where optional field_note reports active coral disease (white band,
+      black band, tissue sloughing) or full bleaching, yielding urgent_dive_inspect
+    - a coral_triage mature healthy colony (curr_area_cm2 between 86 and 135 cm2, positive growth, high
+      confidence, empty field_note) or verified cleared/dead slot ready for replanting, yielding replant_candidate
+    - a coral_triage record needing human review (is_duplicate true, or low reid_confidence below 0.62,
+      or unconfirmed is_possible_new true, or ambiguous -12% to -22% drop, or mild partial bleaching in
+      field_note), yielding flag_recheck
+    - a dive_brief ClickHouse nursery summary with survival_pct >= 90%, bleaching_pct < 4%, disease_pct
+      0%, positive mean_growth_cm2_mo, and no severe anomalies yielding alert_level normal
+    - a dive_brief ClickHouse nursery summary with elevated risk (systematic calibration dip anomaly,
+      or 6% to 14% bleaching, or 1% to 4% disease, or survival 76% to 87%, or 3+ flagged slots) yielding
+      alert_level elevated
+    - a dive_brief ClickHouse nursery summary with a critical emergency (disease_pct >= 6%, or bleaching_pct
+      >= 16%, or survival_pct < 74%, or storm mooring failure) yielding alert_level critical
+  - name: nursery_site
+    description: which Lombok restoration site and scale setup is used
+    target_distribution:
+    - 4
+    - 3
+    - 3
+    values:
+    - from SORCE House Reef or Gili Galeng rope nurseries using blue_slate calibration
+    - from SORCE Sunken Dawa rope or table nurseries using grid_slate calibration
+    - from SORCE Batu Bolong or Teluk Nara coral structures using tank_banger calibration
+tuning:
+  num_train_epochs: 4
+  learning_rate: 5.0e-05
+  learning_rate_scheduler: cosine
+  lora_r: 64
+  lora_alpha_multiplier: 1
+  per_device_train_batch_size: 1
+  max_completion_length: 1024

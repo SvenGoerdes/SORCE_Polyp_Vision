@@ -6,6 +6,7 @@ This directory is the persistent knowledge base for humans and AI coding agents 
 
 - [context.md](context.md) — SORCE NGO background, Kara's field workflow & functional requirements, hardware/mobile-data constraints, scientific references (FragSize/TagLab), and Big Berlin Hack 2026 rules/sponsors.
 - [architecture.md](architecture.md) — Current codebase map, pipeline architecture, offline constraints, and module boundaries.
+- [api_contract.md](api_contract.md) — Complete local FastAPI REST + SSE contract shared between the Python sidecar and React/Tauri frontend.
 - [decisions.md](decisions.md) — Architecture Decision Records (ADRs) and validated scientific/engineering findings.
 - [tickets/](tickets/README.md) — Active backlog and implementation tickets (`NNNN-short-slug.md`).
 

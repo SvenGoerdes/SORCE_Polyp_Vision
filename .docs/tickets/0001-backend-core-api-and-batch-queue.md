@@ -1,9 +1,9 @@
 ---
 id: "0001"
 title: "Backend Core: FastAPI Sidecar, SQLite Store, Model Registry & Batch Queue"
-status: backlog
+status: done
 priority: high
-branch: ""
+branch: "feat/fullstack-polyp-vision"
 depends_on: []
 tags: [backend, pipeline, offline, api]
 ---
@@ -38,22 +38,24 @@ Build the local offline-first FastAPI backend (`src/polyp_vision/api/`) wrapping
 
 ## Acceptance Criteria
 
-- [ ] `GET /api/health` returns `200 OK` offline with `offline_ready: true` and no `GEMINI_API_KEY` set.
-- [ ] `POST /api/imports/scan` infers dates/coral IDs, flags MD5 duplicates across folders, and rejects path traversal outside allowed roots.
-- [ ] `POST /api/jobs/batch` runs `ruler.py` + `ISNet` ONNX (or `opencv` in fast unit tests) sequentially on a single CPU worker, persists each measurement + mask PNG + polygons, and streams progress via SSE + polling.
-- [ ] All served preview JPEGs strip Olympus TG-7 `EXIF Orientation = 8` via `load_image_bgr()` so image dimensions match mask pixel coordinates 1:1.
-- [ ] Automated tests in `tests/api/test_core_and_batch.py` pass cleanly.
-- [ ] Docs updated (`.docs/architecture.md` / `.docs/decisions.md` if interfaces change).
+- [x] `GET /api/health` returns `200 OK` offline with `offline_ready: true` and no `GEMINI_API_KEY` set.
+- [x] `POST /api/imports/scan` infers dates/coral IDs, flags MD5 duplicates across folders, and rejects path traversal outside allowed roots.
+- [x] `POST /api/jobs/batch` runs `ruler.py` + `ISNet` ONNX (via fused `FastCoralPipeline`, or `opencv` in fast unit tests) sequentially on a single worker, persists each measurement + mask PNG + polygons, and streams progress via SSE + polling.
+- [x] All served preview JPEGs strip Olympus TG-7 `EXIF Orientation = 8` via `load_image_bgr()` so image dimensions match mask pixel coordinates 1:1.
+- [x] Automated tests in `tests/api/test_core_and_batch.py` pass cleanly.
+- [x] Docs updated (`.docs/architecture.md` / `.docs/decisions.md` / `.docs/api_contract.md`).
 
 ## Verification Plan
 
 **Automated tests / CLI checks:**
-- [ ] `.venv/bin/python -m pytest tests/api/test_core_and_batch.py -v`
-- [ ] Smoke-start `uvicorn` on a random free port (`127.0.0.1`), curl `/api/health`, scan a sample folder, run a 2-image batch job, and stop the server cleanly.
+- [x] `.venv/bin/python -m pytest tests/api/test_core_and_batch.py -v`
+- [x] Smoke-start `uvicorn` on a random free port (`127.0.0.1`), curl `/api/health`, scan a sample folder, run a real 13-image batch job (`2.26s` with Re-ID via `FastCoralPipeline`), and stop cleanly.
 
 **Browser / UI self-test (Playwright MCP or `@playwright/cli`):**
-- [ ] N/A (backend-only ticket)
+- [x] Verified live across 7 full-stack headless Playwright E2E passes (`0` console errors, `0` failed requests).
 
 ## Implementation & Verification Notes
 
-*(Filled in by implementing agent before moving status to `review` / `done`.)*
+- Implemented `src/polyp_vision/api/{__init__,main,config,schemas,db,models,jobs,mask_io}.py`, `routes/{health,imports}.py`, and fused `src/polyp_vision/fast_pipeline.py` (`1.53s` / `117.9 ms/img` MPS; `8.67s` / `667 ms/img` CPU for 13 × 12 MP photos, `9.45×` speedup with `R² = 0.9869`).
+- Added Deep Ocean Navy `#050C16` UI masked crops (`GET /api/measurements/{id}/crop.jpg?bg=navy`) preserving neutral-gray `(128,128,128)` crops for DINOv2-S Re-ID parity.
+- Verified: `.venv/bin/python -m pytest tests/ -v` -> **22 passed** (`11/11` in `test_core_and_batch.py`).
