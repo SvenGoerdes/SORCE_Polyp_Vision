@@ -57,14 +57,35 @@ def compress_for_field_upload(
 class GeminiCoralAnalyzer:
     """Google Gemini multimodal coral detector, scale reader, and health assessor."""
 
-    def __init__(self, model: str = "gemini-2.5-flash", api_key: str | None = None):
+    def __init__(
+        self,
+        model: str = "gemini-4-carbon",
+        api_key: str | None = None,
+        thinking_level: str | None = "LOW",
+        timeout_ms: int = 45_000,
+    ):
         from google import genai
+        from google.genai import types
 
         self.model = model
+        self.thinking_level = thinking_level
         key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
         if not key:
             raise ValueError("Missing GEMINI_API_KEY in environment or .env")
-        self.client = genai.Client(api_key=key)
+        self.client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=timeout_ms))
+
+    def _build_config(self) -> Any:
+        from google.genai import types
+
+        kwargs: dict[str, Any] = {
+            "temperature": 0.1,
+            "response_mime_type": "application/json",
+        }
+        if "2.5" in self.model:
+            kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+        elif self.thinking_level and ("4-" in self.model or "3." in self.model or "3-" in self.model):
+            kwargs["thinking_config"] = types.ThinkingConfig(thinking_level=self.thinking_level)
+        return types.GenerateContentConfig(**kwargs)
 
     def analyze(self, bgr: np.ndarray, max_side: int = 1024) -> GeminiAnalysisResult:
         from google.genai import types
@@ -83,7 +104,7 @@ class GeminiCoralAnalyzer:
             '  "scale_ticks": [\n'
             '    {"cm": <number>, "x": <0-1000>, "y": <0-1000>},\n'
             '    {"cm": <number>, "x": <0-1000>, "y": <0-1000>}\n'
-            "  ],  // Pick TWO clearly visible, widely separated integer centimeter tick marks on the ruler (e.g. 2 cm and 10 cm, or 1 cm and 5 cm) right on the tick line!\n"
+            "  ],  // Pick TWO or more clearly visible, widely separated integer centimeter tick marks on the ruler (e.g. 2 cm and 10 cm, or 1 cm and 5 cm) right on the tick line!\n"
             '  "conditions": [  // one or more of: "alive_healthy", "dead", "missing_or_dislodged", "bleached", "partially_bleached", "diseased", "damaged", "partial_mortality", "uncertain"\n'
             "  ],\n"
             '  "needs_manual_review": true | false,\n'
@@ -99,13 +120,13 @@ class GeminiCoralAnalyzer:
                 types.Part.from_bytes(data=jpeg_bytes, mime_type="image/jpeg"),
                 prompt,
             ],
-            config=types.GenerateContentConfig(
-                temperature=0.1,
-                response_mime_type="application/json",
-            ),
+            config=self._build_config(),
         )
         latency_ms = (time.perf_counter() - t0) * 1000.0
-        raw = json.loads(response.text)
+        txt = (response.text or "").strip()
+        if txt.startswith("```"):
+            txt = txt.split("\n", 1)[1].rsplit("```", 1)[0].strip()
+        raw = json.loads(txt)
 
         coral_bbox = None
         if raw.get("coral_box_2d") and len(raw["coral_box_2d"]) == 4:
@@ -119,8 +140,13 @@ class GeminiCoralAnalyzer:
 
         px_per_cm = None
         ticks = raw.get("scale_ticks") or []
-        if len(ticks) >= 2:
-            t1, t2 = ticks[0], ticks[1]
+        valid_ticks = [
+            t for t in ticks if isinstance(t, dict) and all(k in t for k in ("cm", "x", "y"))
+        ]
+        if len(valid_ticks) >= 2:
+            # Use widest centimeter span (minimizes quantization error)
+            valid_ticks.sort(key=lambda t: float(t["cm"]))
+            t1, t2 = valid_ticks[0], valid_ticks[-1]
             dcm = abs(float(t2["cm"]) - float(t1["cm"]))
             if dcm >= 1.0:
                 dx = (float(t2["x"]) - float(t1["x"])) / 1000.0 * W

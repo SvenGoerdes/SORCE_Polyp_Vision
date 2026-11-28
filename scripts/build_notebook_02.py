@@ -1,4 +1,4 @@
-"""Generate Jupyter Notebook 02 (Google Gemini Vision & Health + Meta SAM 3 MPS + Unified Leaderboard)."""
+"""Generate Jupyter Notebook 02 (Meta SAM 3 MPS + Google Gemini 4 Carbon + Unified Leaderboard)."""
 
 from __future__ import annotations
 
@@ -12,13 +12,16 @@ def build_notebook_02(out_path: Path = Path("notebooks/02_gemini_and_sam3_benchm
 
     cells.append(
         nbf.v4.new_markdown_cell(
-            """# SORCE Polyp Vision — Experiment 02: Meta SAM 3 (MPS), Google Gemini Vision & Unified Model Comparison
+            """# SORCE Polyp Vision — Experiment 02: Meta SAM 3 (MPS), Google Gemini 4 Carbon & Unified Model Comparison
 
-This notebook benchmarks our **high-capacity Apple Silicon MPS** model and **Google Gemini cloud-assist** pipeline against SORCE's CPCe ground truth (`Data/CPCE Result Growth Rate.xlsx`), and then builds a **unified side-by-side comparison across all 8 models** (offline Windows CPU, Apple M5 Pro MPS, and Google Cloud Gemini):
+This notebook benchmarks our **Apple Silicon M5 Pro MPS** model (**Meta SAM 3**) and **Google Gemini 4 Carbon** multimodal pipeline across **all 64 photographs** (60 primary + the 4 November test files `B1, B2, C3, C6`), and builds a **unified side-by-side comparison across all 9 pipelines**:
 
-1. **Indonesian Mobile Data Compression Check** (`5.75 MB` raw → `89 KB` JPEG, **64.5× reduction**)
-2. **Meta SAM 3 (`sam3.pt`, 3.45 GB) on Apple Silicon M5 Pro MPS** — Promptable Concept Segmentation (`text=["coral fragment"]`) across all 64 images (including the 4 November files `B1, B2, C3, C6`)
-3. **Google Gemini Multimodal Vision (`google-genai`)** — Bounding box + SAM 2.1 Tiny refinement, scale-tick fallback, and Kara's multi-label **coral condition & health assessment** (`alive_healthy`, `bleached`, `diseased`, `damaged`, `partial_mortality`, `needs_manual_review`)
+1. **Indonesian Mobile Data Compression Check** (`5.75 MB` raw → `89 KB` JPEG, **64.5× reduction**, €0.039 per 1,000 corals)
+2. **Meta SAM 3 (`sam3.pt`, 3.45 GB) on Apple Silicon M5 Pro MPS** — Promptable Concept Segmentation (`text=["coral fragment"]`) across all 64 images
+3. **Google Gemini 4 Carbon (`gemini-4-carbon`)** across all 64 compressed `89 KB` field JPEGs:
+   - **Gemini 4 Carbon BBox + SAM 2.1 Tiny + OpenCV Ruler**
+   - **End-to-End Gemini 4 Carbon Ruler + SAM 2.1 Tiny** (zero classical ruler math!)
+   - **Multi-label Coral Condition & Health Assessment** matching Kara's taxonomy (`alive_healthy`, `bleached`, `partially_bleached`, `diseased`, `damaged`, `partial_mortality`, `needs_manual_review`)
 4. **Unified All-Model Leaderboard & Executive Comparison Charts** (Accuracy vs. Speed vs. Model Size, plus the 4 November test files comparison)
 """
         )
@@ -30,6 +33,7 @@ This notebook benchmarks our **high-capacity Apple Silicon MPS** model and **Goo
 import sys
 import time
 import warnings
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 warnings.filterwarnings("ignore")
@@ -52,9 +56,7 @@ import torch
 from polyp_vision.dataset import build_manifest, load_image_bgr
 from polyp_vision.ruler import calibrate_ruler_auto
 from polyp_vision.segmenters import (
-    OpenCVCoralSegmenter,
     FastSAMCoralSegmenter,
-    YOLOECoralSegmenter,
     RembgSalientSegmenter,
     SAM2PromptedSegmenter,
 )
@@ -111,15 +113,21 @@ print(f"Bandwidth reduction  : {np.mean(raw_sizes)/np.mean(comp_sizes):.1f}x sma
         nbf.v4.new_markdown_cell(
             """## 2. Meta SAM 3 (`sam3.pt`, 3.45 GB) on Apple Silicon MPS — All 64 Images
 
-Running Meta's newest **SAM 3 Promptable Concept Segmentation** (`text=["coral fragment"]`) on Apple Silicon MPS across all 64 available photographs (60 primary + the 4 November test files `B1, B2, C3, C6`)."""
+Loads cached `outputs/sam3_benchmark_64.csv` if already executed (set `RECOMPUTE_SAM3 = True` to re-run from scratch)."""
         )
     )
 
     cells.append(
         nbf.v4.new_code_cell(
-            """sam3_df = None
-if not SAM3_PATH.exists():
-    print("⚠️ models/sam3.pt not found. Run scripts/check_gemini_and_download_sam3.py first.")
+            """RECOMPUTE_SAM3 = False
+sam3_csv = Path("outputs/sam3_benchmark_64.csv")
+sam3_df = None
+
+if sam3_csv.exists() and not RECOMPUTE_SAM3:
+    sam3_df = pd.read_csv(sam3_csv)
+    print(f"Loaded cached Meta SAM 3 MPS results ({len(sam3_df)} images) from {sam3_csv}")
+elif not SAM3_PATH.exists():
+    print("⚠️ models/sam3.pt not found.")
 else:
     sam3 = SAM3CoralSegmenter(weights=str(SAM3_PATH), device=DEVICE, conf=0.20)
     sam3_rows = []
@@ -141,55 +149,83 @@ else:
         })
         if idx % 16 == 0 or idx == len(all_images):
             print(f"  SAM 3 ({DEVICE}): {idx}/{len(all_images)} images ({time.perf_counter()-t0:.1f}s)")
-
     sam3_df = pd.DataFrame(sam3_rows)
-    sam3_df.to_csv("outputs/sam3_benchmark_64.csv", index=False)
+    sam3_df.to_csv(sam3_csv, index=False)
 
+if sam3_df is not None:
     sam3_60 = sam3_df[sam3_df["status"] == "clean_gt"]
     sam3_47 = sam3_60[sam3_60["date"] != "2025-09-01"]
     display(pd.DataFrame([
-        evaluate_predictions(sam3_df, "pred_sam3_mps", label=f"SAM 3 ({DEVICE}) — All 64 images"),
-        evaluate_predictions(sam3_60, "pred_sam3_mps", label=f"SAM 3 ({DEVICE}) — 60 primary"),
-        evaluate_predictions(sam3_47, "pred_sam3_mps", label=f"SAM 3 ({DEVICE}) — 47 clean-calibrated"),
+        evaluate_predictions(sam3_df, "pred_sam3_mps", label="SAM 3 (mps) — All 64 images"),
+        evaluate_predictions(sam3_60, "pred_sam3_mps", label="SAM 3 (mps) — 60 primary"),
+        evaluate_predictions(sam3_47, "pred_sam3_mps", label="SAM 3 (mps) — 47 clean-calibrated"),
     ]))
     display(evaluate_by_group(sam3_47, "pred_sam3_mps", group_col="expected_ruler_type"))
-    plot_scatter_and_bland_altman(sam3_47, "pred_sam3_mps", f"Meta SAM 3 ({DEVICE}, 47 clean-calibrated)", save_path="outputs/fig_sam3_validation.png")
-    plt.show()
 """
         )
     )
 
     cells.append(
         nbf.v4.new_markdown_cell(
-            """## 3. Google Gemini Vision + Health Assessment Benchmark
+            """## 3. Google Gemini 4 Carbon (`gemini-4-carbon`) — All 64 Images (Vision + Ruler + Coral Health)
 
-Evaluates **Google Gemini** on compressed `89 KB` field JPEGs for:
-- Tight coral fragment bounding box → refined locally with `SAM 2.1 Tiny` (`78 MB`)
-- Universal ruler tick fallback (when classical CV calibration ever flags low confidence)
-- Multi-label coral condition & health taxonomy (`alive_healthy`, `bleached`, `diseased`, `damaged`, `partial_mortality`, `needs_manual_review`)"""
+Runs **Google Gemini 4 Carbon** across all **64 compressed `89 KB` field JPEGs** in parallel, evaluating:
+1. **Gemini 4 Carbon BBox → local `SAM 2.1 Tiny` (MPS) + OpenCV Ruler** (hybrid cloud-detect + local-mask)
+2. **Gemini 4 Carbon BBox → local `SAM 2.1 Tiny` (MPS) + Gemini 4 Carbon Ruler** (100% AI, zero hand-coded ruler math!)
+3. **Coral Health & Condition Assessment** (Kara's multi-label scientific condition taxonomy + automatic manual-review flagging)"""
         )
     )
 
     cells.append(
         nbf.v4.new_code_cell(
-            """gem_df = None
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+            """RECOMPUTE_GEMINI = False
+gem_csv = Path("outputs/gemini_benchmark_64.csv")
+gem_df = None
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-4-carbon")
 
-if not GEMINI_KEY:
+if gem_csv.exists() and not RECOMPUTE_GEMINI:
+    gem_df = pd.read_csv(gem_csv)
+    print(f"Loaded cached Gemini 4 Carbon results ({len(gem_df)} images) from {gem_csv}")
+elif not GEMINI_KEY:
     print("⚠️ GEMINI_API_KEY is empty in .env — paste & save your key in .env to run the live Gemini benchmark.")
 else:
-    analyzer = GeminiCoralAnalyzer(model=GEMINI_MODEL, api_key=GEMINI_KEY)
-    sam2 = SAM2PromptedSegmenter(weights="models/sam2.1_t.pt", device=DEVICE, work_width=1024)
-
-    # Stratified 18-image evaluation (covers all 3 ruler types + all 4 November test files)
-    strat = clean_60.groupby("expected_ruler_type", group_keys=False).head(5)
-    eval_set = pd.concat([strat, nov_4], ignore_index=True).drop_duplicates(subset=["date", "coral_id"]).reset_index(drop=True)
-
-    gem_rows = []
-    for idx, row in enumerate(eval_set.itertuples(), 1):
-        bgr = load_image_bgr(row.image_path)
+    t_start = time.perf_counter()
+    # Step 3A: Parallel Gemini API calls across all 64 compressed 89 KB images
+    def _call_gemini(row_tuple):
+        bgr = load_image_bgr(row_tuple.image_path)
         cal = calibrate_ruler_auto(bgr)
-        ga = analyzer.analyze(bgr, max_side=1024)
+        analyzer = GeminiCoralAnalyzer(model=GEMINI_MODEL, api_key=GEMINI_KEY, thinking_level="LOW")
+        try:
+            ga = analyzer.analyze(bgr, max_side=1024)
+            return row_tuple, bgr, cal, ga, None
+        except Exception as exc:
+            return row_tuple, bgr, cal, None, str(exc)
+
+    api_results = []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        futs = [pool.submit(_call_gemini, r) for r in all_images.itertuples()]
+        for done_i, fut in enumerate(as_completed(futs), 1):
+            api_results.append(fut.result())
+            if done_i % 16 == 0 or done_i == len(all_images):
+                print(f"  Gemini ({GEMINI_MODEL}) API: {done_i}/{len(all_images)} images ({time.perf_counter()-t_start:.1f}s)")
+
+    api_results.sort(key=lambda x: (x[0].date, x[0].coral_id))
+
+    # Step 3B: Refine Gemini bounding boxes locally with SAM 2.1 Tiny on MPS/CPU
+    sam2 = SAM2PromptedSegmenter(weights="models/sam2.1_t.pt", device=DEVICE, work_width=1024)
+    gem_rows = []
+    for row, bgr, cal, ga, err in api_results:
+        if ga is None:
+            gem_rows.append({
+                "date": row.date, "coral_id": row.coral_id, "status": row.status,
+                "expected_ruler_type": row.expected_ruler_type, "gt_area_cm2": row.gt_area_cm2,
+                "cv_px_per_cm": cal.px_per_cm, "gemini_px_per_cm": np.nan,
+                "pred_gemini_sam2_cm2": np.nan, "pred_gemini_e2e_cm2": np.nan,
+                "ruler_type_match": False, "conditions": "api_error", "needs_review": True,
+                "confidence": 0.0, "payload_kb": np.nan, "ms_gemini": np.nan, "notes": err or "error",
+            })
+            continue
+
         sam_res = sam2.segment(bgr, exclude_mask=cal.ruler_mask, prompt_bbox=ga.coral_bbox)
         area_cv_ruler = (sam_res.area_px / (cal.px_per_cm ** 2)) if (cal.px_per_cm and sam_res.area_px > 0) else np.nan
         area_gem_ruler = (sam_res.area_px / (ga.ruler_px_per_cm ** 2)) if (ga.ruler_px_per_cm and sam_res.area_px > 0) else np.nan
@@ -198,37 +234,57 @@ else:
             "coral_id": row.coral_id,
             "status": row.status,
             "expected_ruler_type": row.expected_ruler_type,
+            "gemini_ruler_type": ga.ruler_type,
+            "ruler_type_match": ga.ruler_type == row.expected_ruler_type,
             "gt_area_cm2": row.gt_area_cm2,
             "cv_px_per_cm": round(cal.px_per_cm, 1) if cal.px_per_cm else np.nan,
             "gemini_px_per_cm": round(ga.ruler_px_per_cm, 1) if ga.ruler_px_per_cm else np.nan,
+            "ruler_err_pct": round(abs(ga.ruler_px_per_cm - cal.px_per_cm) / cal.px_per_cm * 100.0, 2) if (ga.ruler_px_per_cm and cal.px_per_cm) else np.nan,
             "pred_gemini_sam2_cm2": area_cv_ruler,
-            "pred_gemini_ruler_cm2": area_gem_ruler,
+            "pred_gemini_e2e_cm2": area_gem_ruler,
             "conditions": ", ".join(ga.conditions),
             "needs_review": ga.needs_manual_review,
             "confidence": ga.confidence,
             "payload_kb": round(ga.payload_bytes / 1024.0, 1),
-            "ms_gemini": ga.latency_ms,
+            "ms_gemini": round(ga.latency_ms, 1),
             "notes": ga.notes,
         })
-        print(f"  Gemini ({idx}/{len(eval_set)}): {row.date} {row.coral_id} | GT={row.gt_area_cm2:.1f} Pred={area_cv_ruler:.1f} | {ga.conditions} ({ga.payload_bytes/1024:.0f}KB, {ga.latency_ms:.0f}ms)")
 
     gem_df = pd.DataFrame(gem_rows)
-    gem_df.to_csv("outputs/gemini_benchmark.csv", index=False)
-    gem_clean = gem_df[(gem_df["status"] == "clean_gt") & (gem_df["date"] != "2025-09-01")]
+    gem_df.to_csv(gem_csv, index=False)
+
+if gem_df is not None:
+    print(f"Gemini ruler-type accuracy: {gem_df['ruler_type_match'].sum()}/{len(gem_df)} ({gem_df['ruler_type_match'].mean()*100:.1f}%) | Median ruler px/cm diff vs CV: {gem_df['ruler_err_pct'].median():.2f}% | Avg payload: {gem_df['payload_kb'].mean():.1f} KB")
+    gem_60 = gem_df[gem_df["status"] == "clean_gt"]
+    gem_47 = gem_60[gem_60["date"] != "2025-09-01"]
     display(pd.DataFrame([
-        evaluate_predictions(gem_clean, "pred_gemini_sam2_cm2", label=f"Gemini({GEMINI_MODEL}) + SAM2.1-t + CV ruler"),
-        evaluate_predictions(gem_clean, "pred_gemini_ruler_cm2", label=f"Gemini({GEMINI_MODEL}) + SAM2.1-t + Gemini ruler"),
+        evaluate_predictions(gem_47, "pred_gemini_e2e_cm2", label="Gemini 4 Carbon bbox + SAM2.1-t + Gemini ruler (47)"),
+        evaluate_predictions(gem_47, "pred_gemini_sam2_cm2", label="Gemini 4 Carbon bbox + SAM2.1-t + CV ruler (47)"),
+        evaluate_predictions(gem_df, "pred_gemini_e2e_cm2", label="Gemini 4 Carbon bbox + SAM2.1-t + Gemini ruler (All 64)"),
     ]))
-    display(gem_df[["date", "coral_id", "gt_area_cm2", "pred_gemini_sam2_cm2", "conditions", "needs_review", "payload_kb", "notes"]])
+
+    print("\\n=== CORAL HEALTH & CONDITION SUMMARY (ALL 64 PHOTOS) ===")
+    display(gem_df["conditions"].value_counts().to_frame("count"))
+    flagged = gem_df[(gem_df["needs_review"]) | (~gem_df["conditions"].str.contains("alive_healthy", na=False)) | (gem_df["conditions"].str.contains(","))]
+    print(f"Corals flagged with non-trivial health observations or manual review ({len(flagged)}/{len(gem_df)}):")
+    display(flagged[["date", "coral_id", "conditions", "needs_review", "confidence", "notes"]].head(15))
+
+    plot_scatter_and_bland_altman(
+        gem_47,
+        pred_col="pred_gemini_e2e_cm2",
+        model_label="Gemini 4 Carbon End-to-End (Gemini Ruler + BBox + SAM2.1-t)",
+        save_path="outputs/fig_gemini_validation.png",
+    )
+    plt.show()
 """
         )
     )
 
     cells.append(
         nbf.v4.new_markdown_cell(
-            """## 4. Unified Executive Comparison — All Models Side-by-Side (Offline CPU, Apple MPS & Cloud)
+            """## 4. Unified Executive Comparison — All Models Side-by-Side (Offline CPU, Apple MPS & Google Gemini 4 Carbon)
 
-Combining every benchmarked model into a single leaderboard and visual comparison dashboard, PLUS the dedicated comparison on the **4 November 2025 test files (`B1`, `B2`, `C3`, `C6`)**."""
+Combining every benchmarked model into one leaderboard and executive 3-panel comparison chart, plus the dedicated evaluation on the **4 November 2025 test files (`B1`, `B2`, `C3`, `C6`)**."""
         )
     )
 
@@ -256,8 +312,8 @@ for mname, (w_mb, runtime) in WEIGHTS_MAP.items():
 
 if sam3_df is not None:
     s47 = sam3_df[(sam3_df["status"] == "clean_gt") & (sam3_df["date"] != "2025-09-01")]
-    m = evaluate_predictions(s47, pred_col="pred_sam3_mps", label=f"SAM 3 ({DEVICE})")
-    m["runtime"] = f"Local {DEVICE.upper()}"
+    m = evaluate_predictions(s47, pred_col="pred_sam3_mps", label="SAM 3 (mps)")
+    m["runtime"] = "Local MPS"
     m["weights_mb"] = round(SAM3_PATH.stat().st_size / 1e6, 1)
     m["avg_ms"] = round(float(s47["ms_sam3_mps"].mean()), 1)
     rows.append(m)
@@ -265,11 +321,17 @@ if sam3_df is not None:
 if gem_df is not None:
     g47 = gem_df[(gem_df["status"] == "clean_gt") & (gem_df["date"] != "2025-09-01")]
     if len(g47) > 0:
-        m = evaluate_predictions(g47, pred_col="pred_gemini_sam2_cm2", label=f"Gemini + SAM2.1-t")
-        m["runtime"] = "Cloud + Local"
-        m["weights_mb"] = 78.1
-        m["avg_ms"] = round(float(g47["ms_gemini"].mean()), 1)
-        rows.append(m)
+        m1 = evaluate_predictions(g47, pred_col="pred_gemini_sam2_cm2", label="Gemini 4 Carbon + CV ruler")
+        m1["runtime"] = "Cloud + Local"
+        m1["weights_mb"] = 78.1
+        m1["avg_ms"] = round(float(g47["ms_gemini"].mean()), 1)
+        rows.append(m1)
+
+        m2 = evaluate_predictions(g47, pred_col="pred_gemini_e2e_cm2", label="Gemini 4 Carbon (E2E ruler)")
+        m2["runtime"] = "Cloud + Local"
+        m2["weights_mb"] = 78.1
+        m2["avg_ms"] = round(float(g47["ms_gemini"].mean()), 1)
+        rows.append(m2)
 
 unified_df = pd.DataFrame(rows).sort_values("median_ape_pct").reset_index(drop=True)
 cols = ["model", "runtime", "weights_mb", "avg_ms", "n_valid", "mae_cm2", "mape_pct", "median_ape_pct", "within_10pct", "within_15pct", "r2", "pearson_r"]
@@ -324,20 +386,20 @@ for r in nov_4.itertuples():
     if gem_df is not None:
         mg = gem_df[(gem_df["date"] == "2025-11-01") & (gem_df["coral_id"] == r.coral_id)]
         if len(mg):
-            rec["gemini_sam2_cm2"] = round(float(mg.iloc[0]["pred_gemini_sam2_cm2"]), 2)
+            rec["gemini_cv_cm2"] = round(float(mg.iloc[0]["pred_gemini_sam2_cm2"]), 2)
+            rec["gemini_e2e_cm2"] = round(float(mg.iloc[0]["pred_gemini_e2e_cm2"]), 2)
     nov_rows.append(rec)
 
 nov_comp = pd.DataFrame(nov_rows)
 display(nov_comp)
 nov_comp.to_csv("outputs/nov4_comparison.csv", index=False)
 
-# Grouped bar chart for the 4 November test files
 plot_cols = [c for c in nov_comp.columns if c != "coral_id"]
-ax = nov_comp.set_index("coral_id")[plot_cols].plot(kind="bar", figsize=(11, 4.5), rot=0, width=0.78)
+ax = nov_comp.set_index("coral_id")[plot_cols].plot(kind="bar", figsize=(12, 4.6), rot=0, width=0.80)
 ax.set_ylabel("Projected Planar Area (cm²)")
-ax.set_title("4 November 2025 Test Files — Model Predictions vs. CPCe Excel Ground Truth")
+ax.set_title("4 November 2025 Test Files — All Models vs. CPCe Excel Ground Truth")
 ax.grid(axis="y", alpha=0.25)
-ax.legend(fontsize=8.5, ncol=3)
+ax.legend(fontsize=8.5, ncol=4)
 plt.tight_layout()
 plt.savefig("outputs/fig_nov4_comparison.png", bbox_inches="tight", dpi=120)
 plt.show()

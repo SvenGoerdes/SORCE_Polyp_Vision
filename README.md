@@ -19,15 +19,17 @@ All local models were benchmarked **100% offline on CPU** across 60 clean image/
 | White slate + 15 cm / 6 in grid ruler (`Mar 2026`) | **13 / 13 (100%)** | 0.83 | 179 – 259 | 24.5 ms |
 | **Total** | **60 / 60 (100%)** | **0.93** | — | **32.5 ms** |
 
-### 2. All Local & MPS Segmentation Models (47 Consistently Calibrated Images: May, Jul, Nov 2025 & Mar 2026)
+### 2. All Local, MPS & Cloud Models (47 Consistently Calibrated Images: May, Jul, Nov 2025 & Mar 2026)
 
 | Model | Runtime | Weights | Avg Latency | MAE ($\text{cm}^2$) | MAPE | Median APE | Within ±10% | Within ±15% | $R^2$ | Pearson $r$ |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`BiRefNet-general-lite` (ONNX)** | Offline CPU | 224 MB | 4.92 s | **2.25** | **6.36%** | **5.57%** | **91.5%** | **95.7%** | **0.9874** | **0.9948** |
-| **`ISNet-general-use` (ONNX)** *(Best Field Model)* | Offline CPU | **179 MB** | **0.69 s** | **2.31** | **6.94%** | **5.57%** | **85.1%** | **91.5%** | **0.9870** | **0.9944** |
-| **`Meta SAM 3` (`sam3.pt`)** | Local M5 Pro MPS | 3,450 MB | 0.98 s | 2.57 | 7.14% | **5.57%** | 80.9% | 93.6% | 0.9850 | **0.9948** |
-| **`SAM 2.1 Tiny` (Prompted)** | Offline CPU | 78 MB | 0.42 s | 3.83 | 8.71% | 7.36% | 68.1% | 87.2% | 0.9556 | 0.9848 |
+| **`Gemini 4 Carbon (E2E ruler + BBox + SAM2.1-t)`** *(Best Overall)* | Cloud (87 KB) + Local | 78 MB | 13.7 s | **2.00** | **5.54%** | **4.11%** | **87.2%** | **97.9%** | **0.9921** | **0.9971** |
+| **`BiRefNet-general-lite` (ONNX)** | Offline CPU | 224 MB | 4.92 s | 2.25 | 6.36% | 5.57% | **91.5%** | 95.7% | 0.9874 | 0.9948 |
+| **`ISNet-general-use` (ONNX)** *(Best Offline Field Model)* | Offline CPU | **179 MB** | **0.69 s** | 2.31 | 6.94% | 5.57% | 85.1% | 91.5% | 0.9870 | 0.9944 |
+| **`Meta SAM 3` (`sam3.pt`)** | Local M5 Pro MPS | 3,450 MB | 0.98 s | 2.57 | 7.14% | 5.57% | 80.9% | 93.6% | 0.9850 | 0.9948 |
+| **`Gemini 4 Carbon (BBox + SAM2.1-t + CV ruler)`** | Cloud (87 KB) + Local | 78 MB | 13.7 s | 2.79 | 6.86% | 6.09% | 78.7% | 93.6% | 0.9808 | 0.9946 |
 | **`FastSAM-s` (CNN)** | Offline CPU | **24 MB** | **0.13 s** | 5.12 | 29.01% | 7.35% | 68.1% | 83.0% | 0.9256 | 0.9649 |
+| **`SAM 2.1 Tiny` (Prompted)** | Offline CPU | 78 MB | 0.42 s | 3.83 | 8.71% | 7.36% | 68.1% | 87.2% | 0.9556 | 0.9848 |
 | **`YOLOE-11s-seg` (Zero-shot open-vocab)** | Offline CPU | 28 MB | **0.07 s** | 20.22 | 40.42% | 11.10% | 46.8% | 55.3% | -0.1194 | 0.5628 |
 | **`OpenCV Lab/HSV` baseline** | Offline CPU | 0 MB | 0.05 s | 8.39 | 49.30% | 17.83% | 29.8% | 42.6% | 0.8270 | 0.9329 |
 

@@ -214,9 +214,13 @@ def plot_model_comparison_dashboard(
     # Panel 3: Speed vs. Accuracy Trade-off (bubble size = model weight MB)
     ax3 = axes[2]
     label_offsets = {
-        "isnet_general_use": (-58, 13),
-        "SAM 3 (mps)": (10, -14),
-        "birefnet_general_lite": (-85, 13),
+        "Gemini 4 Carbon (E2E ruler)": (-145, 10),
+        "Gemini 4 Carbon + CV ruler": (-145, 12),
+        "isnet_general_use": (-95, 14),
+        "SAM 3 (mps)": (12, -14),
+        "birefnet_general_lite": (-110, 14),
+        "sam21_tiny_cpu": (8, 8),
+        "fastsam_s_cpu": (-35, 11),
     }
     for i, row in df.iterrows():
         w_mb = float(row.get("weights_mb", 50.0) or 50.0)
@@ -229,11 +233,12 @@ def plot_model_comparison_dashboard(
             (ms, row["median_ape_pct"]),
             textcoords="offset points",
             xytext=(dx, dy),
-            fontsize=8.2,
+            fontsize=8.0,
             fontweight="bold" if row["median_ape_pct"] < 6.0 else "normal",
         )
     ax3.set_xscale("log")
-    ax3.set_ylim(4.5, max(19.5, float(df["median_ape_pct"].max()) + 1.8))
+    ax3.set_xlim(30, max(25000, float(df["avg_ms"].max()) * 1.9))
+    ax3.set_ylim(max(2.5, float(df["median_ape_pct"].min()) - 1.1), max(19.5, float(df["median_ape_pct"].max()) + 1.8))
     ax3.set_xlabel("Avg Inference Time per Image (ms, log scale)")
     ax3.set_ylabel("Median APE (%)")
     ax3.set_title("Speed vs. Accuracy Trade-off\n(Bubble size = Model size MB)", fontsize=11)
