@@ -1,0 +1,36 @@
+# Secrets & environment
+.env
+.env.*
+!.env.example
+
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Raw SORCE academic dataset (unpublished imagery, ~370MB)
+Data/
+
+# Model weights & caches
+*.pt
+*.pth
+*.onnx
+*.safetensors
+*.bin
+*.gguf
+*.ts
+models/
+weights/
+
+# Experiment scratch outputs
+outputs/debug_overlays/
+
+# OS
+.DS_Store
+Thumbs.db
