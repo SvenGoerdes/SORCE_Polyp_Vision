@@ -16,6 +16,7 @@ dependencies = [
     "matplotlib>=3.9.0",
     "pillow>=10.4.0",
     "ultralytics>=8.3.0",
+    "timm>=1.0.0",
     "clip @ git+https://github.com/ultralytics/CLIP.git",
     "onnxruntime>=1.19.0",
     "rembg>=2.0.60",

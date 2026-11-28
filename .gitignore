@@ -30,6 +30,7 @@ weights/
 
 # Experiment scratch outputs
 outputs/debug_overlays/
+runs/
 
 # OS
 .DS_Store

@@ -1,4 +1,4 @@
-"""Generate Jupyter Notebook 02 (Google Gemini Vision & Health + Meta SAM 3 MPS)."""
+"""Generate Jupyter Notebook 02 (Google Gemini Vision & Health + Meta SAM 3 MPS + Unified Leaderboard)."""
 
 from __future__ import annotations
 
@@ -12,21 +12,14 @@ def build_notebook_02(out_path: Path = Path("notebooks/02_gemini_and_sam3_benchm
 
     cells.append(
         nbf.v4.new_markdown_cell(
-            """# SORCE Polyp Vision — Experiment 02: Google Gemini Vision & Health + Meta SAM 3 (MPS)
+            """# SORCE Polyp Vision — Experiment 02: Meta SAM 3 (MPS), Google Gemini Vision & Unified Model Comparison
 
-This notebook benchmarks our **cloud-assist** and **high-capacity Apple Silicon (M5 Pro MPS)** models against SORCE's CPCe ground truth ([Data/CPCE Result Growth Rate.xlsx](../Data/CPCE%20Result%20Growth%20Rate.xlsx)):
+This notebook benchmarks our **high-capacity Apple Silicon MPS** model and **Google Gemini cloud-assist** pipeline against SORCE's CPCe ground truth (`Data/CPCE Result Growth Rate.xlsx`), and then builds a **unified side-by-side comparison across all 8 models** (offline Windows CPU, Apple M5 Pro MPS, and Google Cloud Gemini):
 
-1. **Google Gemini Multimodal Vision (`google-genai`)**
-   - Compresses `4000×3000` (`~5.7 MB`) raw photos down to `1024px` (`~90–120 KB`) JPEGs before upload — measuring exact Indonesian mobile data cost per 1,000 corals (`250,000 IDR / 30 GB`).
-   - Evaluates **Gemini `box_2d` + SAM 2.1 Tiny**, **Gemini native segmentation masks**, and **Gemini ruler tick fallback**.
-   - Performs **multi-label coral condition & health assessment** matching Kara's taxonomy (`alive_healthy`, `dead`, `missing_or_dislodged`, `bleached`, `partially_bleached`, `diseased`, `damaged`, `partial_mortality`, `needs_manual_review`).
-2. **Meta SAM 3 (`sam3.pt`) Promptable Concept Segmentation on M5 Pro MPS**
-   - Zero-shot open-vocabulary text concept segmentation (`text=["coral fragment"]`) running locally on Apple Silicon MPS.
-
-### Prerequisites
-Copy `.env.example` to `.env` and fill in:
-- `GEMINI_API_KEY=...` (from Big Berlin Hack Google AI Studio Tier 3 account)
-- `HF_TOKEN=...` (Hugging Face token with granted access to `facebook/sam3`)
+1. **Indonesian Mobile Data Compression Check** (`5.75 MB` raw → `89 KB` JPEG, **64.5× reduction**)
+2. **Meta SAM 3 (`sam3.pt`, 3.45 GB) on Apple Silicon M5 Pro MPS** — Promptable Concept Segmentation (`text=["coral fragment"]`) across all 64 images (including the 4 November files `B1, B2, C3, C6`)
+3. **Google Gemini Multimodal Vision (`google-genai`)** — Bounding box + SAM 2.1 Tiny refinement, scale-tick fallback, and Kara's multi-label **coral condition & health assessment** (`alive_healthy`, `bleached`, `diseased`, `damaged`, `partial_mortality`, `needs_manual_review`)
+4. **Unified All-Model Leaderboard & Executive Comparison Charts** (Accuracy vs. Speed vs. Model Size, plus the 4 November test files comparison)
 """
         )
     )
@@ -35,15 +28,20 @@ Copy `.env.example` to `.env` and fill in:
         nbf.v4.new_code_cell(
             """import os
 import sys
+import time
+import warnings
 from pathlib import Path
+
+warnings.filterwarnings("ignore")
 
 ROOT = Path("..").resolve() if Path.cwd().name == "notebooks" else Path(".").resolve()
 sys.path.insert(0, str(ROOT / "src"))
 os.chdir(ROOT)
 os.environ.setdefault("U2NET_HOME", str((ROOT / "models" / "rembg").resolve()))
+os.environ.setdefault("MPLCONFIGDIR", "/tmp/mpl_polyp_vision")
 
 from dotenv import load_dotenv
-load_dotenv(ROOT / ".env")
+load_dotenv(ROOT / ".env", override=True)
 
 import cv2
 import matplotlib.pyplot as plt
@@ -53,22 +51,30 @@ import torch
 
 from polyp_vision.dataset import build_manifest, load_image_bgr
 from polyp_vision.ruler import calibrate_ruler_auto
-from polyp_vision.segmenters import SAM2PromptedSegmenter
+from polyp_vision.segmenters import (
+    OpenCVCoralSegmenter,
+    FastSAMCoralSegmenter,
+    YOLOECoralSegmenter,
+    RembgSalientSegmenter,
+    SAM2PromptedSegmenter,
+)
 from polyp_vision.cloud_and_sam3 import GeminiCoralAnalyzer, SAM3CoralSegmenter, compress_for_field_upload
 from polyp_vision.metrics import evaluate_predictions, evaluate_by_group
-from polyp_vision.viz import plot_scatter_and_bland_altman, render_mask_overlay
+from polyp_vision.viz import plot_scatter_and_bland_altman, plot_model_comparison_dashboard
 
-GEMINI_KEY_SET = bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
-HF_TOKEN_SET = bool(os.environ.get("HF_TOKEN"))
+GEMINI_KEY = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
 DEVICE = "mps" if torch.backends.mps.is_available() else "cpu"
+SAM3_PATH = Path("models/sam3.pt")
 
-print(f"PyTorch: {torch.__version__} | Device: {DEVICE}")
-print(f"GEMINI_API_KEY configured: {GEMINI_KEY_SET}")
-print(f"HF_TOKEN configured      : {HF_TOKEN_SET}")
+print(f"PyTorch       : {torch.__version__} | Active Device: {DEVICE}")
+print(f"SAM 3 weights : {'READY (' + str(round(SAM3_PATH.stat().st_size / 1e9, 2)) + ' GB)' if SAM3_PATH.exists() else 'Not downloaded'}")
+print(f"Gemini API Key: {'CONFIGURED' if GEMINI_KEY else 'Not set in .env'}")
 
 manifest = build_manifest("Data")
-clean = manifest[manifest["is_clean_gt"]].copy().reset_index(drop=True)
-print(f"Clean ground-truth image pairs: {len(clean)} (flagged anomalies: {(~manifest['is_clean_gt']).sum()})")
+all_images = manifest[~manifest["is_missing_image"]].copy().reset_index(drop=True)
+clean_60 = manifest[manifest["is_clean_gt"]].copy().reset_index(drop=True)
+nov_4 = manifest[(manifest["date"] == "2025-11-01") & (manifest["coral_id"].isin(["B1", "B2", "C3", "C6"]))].copy().reset_index(drop=True)
+print(f"Total available images: {len(all_images)} (60 primary + 4 Nov test files; 1 missing: Nov C2)")
 """
         )
     )
@@ -77,15 +83,14 @@ print(f"Clean ground-truth image pairs: {len(clean)} (flagged anomalies: {(~mani
         nbf.v4.new_markdown_cell(
             """## 1. Indonesian Mobile Data Cost Analysis (Compression Trade-off)
 
-Kara noted SORCE pays roughly **250,000 IDR (~€14) per 30 GB** of mobile data in Lombok. Let's measure the exact upload payload of compressing all 60 raw coral photos to `1024px` JPEG (`q=82`)."""
+Measuring the exact payload reduction of compressing SORCE's `4000×3000` raw photos to `1024px` JPEGs (`q=82`) for optional Gemini cloud assist at Lombok's `250,000 IDR (~€14) / 30 GB` mobile data cost."""
         )
     )
 
     cells.append(
         nbf.v4.new_code_cell(
-            """raw_sizes = []
-comp_sizes = []
-for row in clean.itertuples():
+            """raw_sizes, comp_sizes = [], []
+for row in clean_60.itertuples():
     raw_sizes.append(Path(row.image_path).stat().st_size)
     bgr = load_image_bgr(row.image_path)
     jb, _ = compress_for_field_upload(bgr, max_side=1024, jpeg_quality=82)
@@ -93,8 +98,7 @@ for row in clean.itertuples():
 
 raw_mb_1k = np.mean(raw_sizes) * 1000 / (1024 ** 2)
 comp_mb_1k = np.mean(comp_sizes) * 1000 / (1024 ** 2)
-idr_per_gb = 250_000 / 30.0
-eur_per_gb = 14.0 / 30.0
+idr_per_gb, eur_per_gb = 250_000 / 30.0, 14.0 / 30.0
 
 print(f"Avg raw photo        : {np.mean(raw_sizes)/1e6:.2f} MB  -> 1,000 photos = {raw_mb_1k/1024:.2f} GB (~{raw_mb_1k/1024*idr_per_gb:,.0f} IDR / €{raw_mb_1k/1024*eur_per_gb:.2f})")
 print(f"Avg 1024px JPEG (q82): {np.mean(comp_sizes)/1e3:.1f} KB -> 1,000 photos = {comp_mb_1k:.1f} MB (~{comp_mb_1k/1024*idr_per_gb:,.0f} IDR / €{comp_mb_1k/1024*eur_per_gb:.3f})")
@@ -105,61 +109,51 @@ print(f"Bandwidth reduction  : {np.mean(raw_sizes)/np.mean(comp_sizes):.1f}x sma
 
     cells.append(
         nbf.v4.new_markdown_cell(
-            """## 2. Google Gemini Vision Benchmark (BBox + SAM 2.1 Tiny, Native Mask, Scale Fallback & Coral Health)
+            """## 2. Meta SAM 3 (`sam3.pt`, 3.45 GB) on Apple Silicon MPS — All 64 Images
 
-Choose `GEMINI_MODEL` below (e.g. `"gemini-2.5-flash"`, `"gemini-2.5-pro"`, or your hackathon Gemini 4 Neon model ID).
-By default we run a representative 15-image stratified subset (5 per ruler type) first, or set `RUN_ALL_60 = True` to evaluate all 60 images."""
+Running Meta's newest **SAM 3 Promptable Concept Segmentation** (`text=["coral fragment"]`) on Apple Silicon MPS across all 64 available photographs (60 primary + the 4 November test files `B1, B2, C3, C6`)."""
         )
     )
 
     cells.append(
         nbf.v4.new_code_cell(
-            """GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
-RUN_ALL_60 = False  # Set True to benchmark all 60 clean pairs
-
-if not GEMINI_KEY_SET:
-    print("⚠️ Set GEMINI_API_KEY in .env to run the live Gemini benchmark.")
+            """sam3_df = None
+if not SAM3_PATH.exists():
+    print("⚠️ models/sam3.pt not found. Run scripts/check_gemini_and_download_sam3.py first.")
 else:
-    analyzer = GeminiCoralAnalyzer(model=GEMINI_MODEL)
-    sam2 = SAM2PromptedSegmenter(weights="models/sam2.1_t.pt", device=DEVICE, work_width=1024)
-
-    subset = clean if RUN_ALL_60 else clean.groupby("expected_ruler_type", group_keys=False).head(5).reset_index(drop=True)
-    gem_rows = []
-    for row in subset.itertuples():
+    sam3 = SAM3CoralSegmenter(weights=str(SAM3_PATH), device=DEVICE, conf=0.20)
+    sam3_rows = []
+    t0 = time.perf_counter()
+    for idx, row in enumerate(all_images.itertuples(), 1):
         bgr = load_image_bgr(row.image_path)
         cal = calibrate_ruler_auto(bgr)
-        ga = analyzer.analyze(bgr, max_side=1024)
-
-        # Hybrid: Gemini box_2d -> local SAM 2.1 Tiny mask
-        sam_res = sam2.segment(bgr, exclude_mask=cal.ruler_mask, prompt_bbox=ga.coral_bbox)
-        area_cv_ruler = sam_res.area_px / (cal.px_per_cm ** 2) if cal.px_per_cm else np.nan
-        area_gem_ruler = sam_res.area_px / (ga.ruler_px_per_cm ** 2) if ga.ruler_px_per_cm else np.nan
-
-        gem_rows.append({
+        sr = sam3.segment(bgr, prompts=["coral fragment", "coral"], exclude_mask=cal.ruler_mask)
+        pred_cm2 = (sr.area_px / (cal.px_per_cm ** 2)) if (cal.px_per_cm and sr.area_px > 0) else np.nan
+        sam3_rows.append({
             "date": row.date,
             "coral_id": row.coral_id,
+            "status": row.status,
             "expected_ruler_type": row.expected_ruler_type,
+            "px_per_cm": cal.px_per_cm,
             "gt_area_cm2": row.gt_area_cm2,
-            "cv_px_per_cm": cal.px_per_cm,
-            "gemini_px_per_cm": ga.ruler_px_per_cm,
-            "pred_gemini_box_sam2_cm2": area_cv_ruler,
-            "pred_gemini_ruler_sam2_cm2": area_gem_ruler,
-            "conditions": ", ".join(ga.conditions),
-            "needs_review": ga.needs_manual_review,
-            "confidence": ga.confidence,
-            "payload_kb": round(ga.payload_bytes / 1024.0, 1),
-            "latency_ms": round(ga.latency_ms, 0),
-            "notes": ga.notes,
+            "pred_sam3_mps": pred_cm2,
+            "ms_sam3_mps": sr.inference_ms,
         })
+        if idx % 16 == 0 or idx == len(all_images):
+            print(f"  SAM 3 ({DEVICE}): {idx}/{len(all_images)} images ({time.perf_counter()-t0:.1f}s)")
 
-    gem_df = pd.DataFrame(gem_rows)
+    sam3_df = pd.DataFrame(sam3_rows)
+    sam3_df.to_csv("outputs/sam3_benchmark_64.csv", index=False)
+
+    sam3_60 = sam3_df[sam3_df["status"] == "clean_gt"]
+    sam3_47 = sam3_60[sam3_60["date"] != "2025-09-01"]
     display(pd.DataFrame([
-        evaluate_predictions(gem_df, "pred_gemini_box_sam2_cm2", label=f"Gemini({GEMINI_MODEL}) bbox + SAM2.1-t + CV ruler"),
-        evaluate_predictions(gem_df, "pred_gemini_ruler_sam2_cm2", label=f"Gemini({GEMINI_MODEL}) bbox + SAM2.1-t + Gemini ruler"),
+        evaluate_predictions(sam3_df, "pred_sam3_mps", label=f"SAM 3 ({DEVICE}) — All 64 images"),
+        evaluate_predictions(sam3_60, "pred_sam3_mps", label=f"SAM 3 ({DEVICE}) — 60 primary"),
+        evaluate_predictions(sam3_47, "pred_sam3_mps", label=f"SAM 3 ({DEVICE}) — 47 clean-calibrated"),
     ]))
-    display(gem_df[["date", "coral_id", "gt_area_cm2", "pred_gemini_box_sam2_cm2", "conditions", "needs_review", "payload_kb", "notes"]])
-    gem_df.to_csv("outputs/gemini_benchmark.csv", index=False)
-    plot_scatter_and_bland_altman(gem_df, "pred_gemini_box_sam2_cm2", f"Gemini + SAM2.1-Tiny")
+    display(evaluate_by_group(sam3_47, "pred_sam3_mps", group_col="expected_ruler_type"))
+    plot_scatter_and_bland_altman(sam3_47, "pred_sam3_mps", f"Meta SAM 3 ({DEVICE}, 47 clean-calibrated)", save_path="outputs/fig_sam3_validation.png")
     plt.show()
 """
         )
@@ -167,45 +161,186 @@ else:
 
     cells.append(
         nbf.v4.new_markdown_cell(
-            """## 3. Meta SAM 3 Benchmark on Apple Silicon MPS
+            """## 3. Google Gemini Vision + Health Assessment Benchmark
 
-SAM 3 (`facebook/sam3`, ~474M params, ~3.45 GB) supports **Promptable Concept Segmentation** directly from text prompts (`text=["coral fragment"]`). Once `HF_TOKEN` is configured in `.env` (and `sam3.pt` downloaded into `models/sam3.pt`), this cell evaluates SAM 3 across the 60 clean pairs."""
+Evaluates **Google Gemini** on compressed `89 KB` field JPEGs for:
+- Tight coral fragment bounding box → refined locally with `SAM 2.1 Tiny` (`78 MB`)
+- Universal ruler tick fallback (when classical CV calibration ever flags low confidence)
+- Multi-label coral condition & health taxonomy (`alive_healthy`, `bleached`, `diseased`, `damaged`, `partial_mortality`, `needs_manual_review`)"""
         )
     )
 
     cells.append(
         nbf.v4.new_code_cell(
-            """sam3_weights = Path("models/sam3.pt")
-if not (sam3_weights.exists() or HF_TOKEN_SET):
-    print("⚠️ Set HF_TOKEN in .env (with facebook/sam3 access) or place sam3.pt in models/sam3.pt to run SAM 3.")
-else:
-    if not sam3_weights.exists() and HF_TOKEN_SET:
-        from huggingface_hub import hf_hub_download
-        sam3_weights.parent.mkdir(exist_ok=True)
-        hf_hub_download(repo_id="facebook/sam3", filename="sam3.pt", local_dir="models", token=os.environ["HF_TOKEN"])
+            """gem_df = None
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
 
-    sam3 = SAM3CoralSegmenter(weights=str(sam3_weights), device=DEVICE)
-    sam3_rows = []
-    for row in clean.itertuples():
+if not GEMINI_KEY:
+    print("⚠️ GEMINI_API_KEY is empty in .env — paste & save your key in .env to run the live Gemini benchmark.")
+else:
+    analyzer = GeminiCoralAnalyzer(model=GEMINI_MODEL, api_key=GEMINI_KEY)
+    sam2 = SAM2PromptedSegmenter(weights="models/sam2.1_t.pt", device=DEVICE, work_width=1024)
+
+    # Stratified 18-image evaluation (covers all 3 ruler types + all 4 November test files)
+    strat = clean_60.groupby("expected_ruler_type", group_keys=False).head(5)
+    eval_set = pd.concat([strat, nov_4], ignore_index=True).drop_duplicates(subset=["date", "coral_id"]).reset_index(drop=True)
+
+    gem_rows = []
+    for idx, row in enumerate(eval_set.itertuples(), 1):
         bgr = load_image_bgr(row.image_path)
         cal = calibrate_ruler_auto(bgr)
-        sr = sam3.segment(bgr, prompts=["coral fragment"], exclude_mask=cal.ruler_mask)
-        pred_cm2 = sr.area_px / (cal.px_per_cm ** 2) if cal.px_per_cm else np.nan
-        sam3_rows.append({
+        ga = analyzer.analyze(bgr, max_side=1024)
+        sam_res = sam2.segment(bgr, exclude_mask=cal.ruler_mask, prompt_bbox=ga.coral_bbox)
+        area_cv_ruler = (sam_res.area_px / (cal.px_per_cm ** 2)) if (cal.px_per_cm and sam_res.area_px > 0) else np.nan
+        area_gem_ruler = (sam_res.area_px / (ga.ruler_px_per_cm ** 2)) if (ga.ruler_px_per_cm and sam_res.area_px > 0) else np.nan
+        gem_rows.append({
             "date": row.date,
             "coral_id": row.coral_id,
+            "status": row.status,
             "expected_ruler_type": row.expected_ruler_type,
             "gt_area_cm2": row.gt_area_cm2,
-            "pred_sam3_cm2": pred_cm2,
-            "inference_ms": sr.inference_ms,
+            "cv_px_per_cm": round(cal.px_per_cm, 1) if cal.px_per_cm else np.nan,
+            "gemini_px_per_cm": round(ga.ruler_px_per_cm, 1) if ga.ruler_px_per_cm else np.nan,
+            "pred_gemini_sam2_cm2": area_cv_ruler,
+            "pred_gemini_ruler_cm2": area_gem_ruler,
+            "conditions": ", ".join(ga.conditions),
+            "needs_review": ga.needs_manual_review,
+            "confidence": ga.confidence,
+            "payload_kb": round(ga.payload_bytes / 1024.0, 1),
+            "ms_gemini": ga.latency_ms,
+            "notes": ga.notes,
         })
+        print(f"  Gemini ({idx}/{len(eval_set)}): {row.date} {row.coral_id} | GT={row.gt_area_cm2:.1f} Pred={area_cv_ruler:.1f} | {ga.conditions} ({ga.payload_bytes/1024:.0f}KB, {ga.latency_ms:.0f}ms)")
 
-    sam3_df = pd.DataFrame(sam3_rows)
-    display(pd.DataFrame([evaluate_predictions(sam3_df, "pred_sam3_cm2", label=f"SAM 3 ({DEVICE})")]))
-    display(evaluate_by_group(sam3_df, "pred_sam3_cm2"))
-    sam3_df.to_csv("outputs/sam3_benchmark.csv", index=False)
-    plot_scatter_and_bland_altman(sam3_df, "pred_sam3_cm2", f"Meta SAM 3 ({DEVICE})")
-    plt.show()
+    gem_df = pd.DataFrame(gem_rows)
+    gem_df.to_csv("outputs/gemini_benchmark.csv", index=False)
+    gem_clean = gem_df[(gem_df["status"] == "clean_gt") & (gem_df["date"] != "2025-09-01")]
+    display(pd.DataFrame([
+        evaluate_predictions(gem_clean, "pred_gemini_sam2_cm2", label=f"Gemini({GEMINI_MODEL}) + SAM2.1-t + CV ruler"),
+        evaluate_predictions(gem_clean, "pred_gemini_ruler_cm2", label=f"Gemini({GEMINI_MODEL}) + SAM2.1-t + Gemini ruler"),
+    ]))
+    display(gem_df[["date", "coral_id", "gt_area_cm2", "pred_gemini_sam2_cm2", "conditions", "needs_review", "payload_kb", "notes"]])
+"""
+        )
+    )
+
+    cells.append(
+        nbf.v4.new_markdown_cell(
+            """## 4. Unified Executive Comparison — All Models Side-by-Side (Offline CPU, Apple MPS & Cloud)
+
+Combining every benchmarked model into a single leaderboard and visual comparison dashboard, PLUS the dedicated comparison on the **4 November 2025 test files (`B1`, `B2`, `C3`, `C6`)**."""
+        )
+    )
+
+    cells.append(
+        nbf.v4.new_code_cell(
+            """local_df = pd.read_csv("outputs/lightweight_benchmark_60.csv")
+local_47 = local_df[local_df["date"] != "2025-09-01"].copy()
+
+WEIGHTS_MAP = {
+    "opencv_lab_baseline": (0.0, "Offline CPU"),
+    "fastsam_s_cpu": (23.9, "Offline CPU"),
+    "yoloe_11s_seg_cpu": (27.8, "Offline CPU"),
+    "sam21_tiny_cpu": (78.1, "Offline CPU"),
+    "rembg_isnet_general_use": (178.6, "Offline ONNX CPU"),
+    "rembg_birefnet_general_lite": (224.0, "Offline ONNX CPU"),
+}
+
+rows = []
+for mname, (w_mb, runtime) in WEIGHTS_MAP.items():
+    m = evaluate_predictions(local_47, pred_col=f"pred_{mname}", label=mname.replace("rembg_", ""))
+    m["runtime"] = runtime
+    m["weights_mb"] = w_mb
+    m["avg_ms"] = round(float(local_47[f"ms_{mname}"].mean()), 1)
+    rows.append(m)
+
+if sam3_df is not None:
+    s47 = sam3_df[(sam3_df["status"] == "clean_gt") & (sam3_df["date"] != "2025-09-01")]
+    m = evaluate_predictions(s47, pred_col="pred_sam3_mps", label=f"SAM 3 ({DEVICE})")
+    m["runtime"] = f"Local {DEVICE.upper()}"
+    m["weights_mb"] = round(SAM3_PATH.stat().st_size / 1e6, 1)
+    m["avg_ms"] = round(float(s47["ms_sam3_mps"].mean()), 1)
+    rows.append(m)
+
+if gem_df is not None:
+    g47 = gem_df[(gem_df["status"] == "clean_gt") & (gem_df["date"] != "2025-09-01")]
+    if len(g47) > 0:
+        m = evaluate_predictions(g47, pred_col="pred_gemini_sam2_cm2", label=f"Gemini + SAM2.1-t")
+        m["runtime"] = "Cloud + Local"
+        m["weights_mb"] = 78.1
+        m["avg_ms"] = round(float(g47["ms_gemini"].mean()), 1)
+        rows.append(m)
+
+unified_df = pd.DataFrame(rows).sort_values("median_ape_pct").reset_index(drop=True)
+cols = ["model", "runtime", "weights_mb", "avg_ms", "n_valid", "mae_cm2", "mape_pct", "median_ape_pct", "within_10pct", "within_15pct", "r2", "pearson_r"]
+print("=== UNIFIED MODEL LEADERBOARD (47 CLEAN-CALIBRATED IMAGES) ===")
+display(unified_df[cols])
+unified_df.to_csv("outputs/unified_model_leaderboard.csv", index=False)
+
+fig = plot_model_comparison_dashboard(
+    unified_df,
+    title_suffix="47 Clean-Calibrated Coral Photos",
+    save_path="outputs/fig_all_models_comparison.png",
+)
+plt.show()
+"""
+        )
+    )
+
+    cells.append(
+        nbf.v4.new_markdown_cell(
+            """### Dedicated Evaluation on the 4 November 2025 Test Files (`B1`, `B2`, `C3`, `C6`)"""
+        )
+    )
+
+    cells.append(
+        nbf.v4.new_code_cell(
+            """isnet = RembgSalientSegmenter("isnet-general-use", work_width=1024)
+biref = RembgSalientSegmenter("birefnet-general-lite", work_width=1024)
+fastsam = FastSAMCoralSegmenter(weights="models/FastSAM-s.pt", device="cpu", imgsz=640)
+sam2 = SAM2PromptedSegmenter(weights="models/sam2.1_t.pt", device="cpu", work_width=1024, proposer=isnet)
+
+nov_rows = []
+for r in nov_4.itertuples():
+    bgr = load_image_bgr(r.image_path)
+    cal = calibrate_ruler_auto(bgr)
+    sr_is = isnet.segment(bgr, exclude_mask=cal.ruler_mask)
+    sr_bi = biref.segment(bgr, exclude_mask=cal.ruler_mask)
+    sr_fs = fastsam.segment(bgr, exclude_mask=cal.ruler_mask)
+    sr_s2 = sam2.segment(bgr, exclude_mask=cal.ruler_mask, prompt_bbox=sr_is.bbox, prompt_mask=sr_is.mask)
+
+    rec = {
+        "coral_id": r.coral_id,
+        "excel_nov_cm2": round(r.gt_area_cm2, 2),
+        "isnet_cm2": round(sr_is.area_px / cal.px_per_cm**2, 2),
+        "birefnet_cm2": round(sr_bi.area_px / cal.px_per_cm**2, 2),
+        "fastsam_cm2": round(sr_fs.area_px / cal.px_per_cm**2, 2),
+        "sam21_tiny_cm2": round(sr_s2.area_px / cal.px_per_cm**2, 2),
+    }
+    if sam3_df is not None:
+        m3 = sam3_df[(sam3_df["date"] == "2025-11-01") & (sam3_df["coral_id"] == r.coral_id)]
+        if len(m3):
+            rec["sam3_mps_cm2"] = round(float(m3.iloc[0]["pred_sam3_mps"]), 2)
+    if gem_df is not None:
+        mg = gem_df[(gem_df["date"] == "2025-11-01") & (gem_df["coral_id"] == r.coral_id)]
+        if len(mg):
+            rec["gemini_sam2_cm2"] = round(float(mg.iloc[0]["pred_gemini_sam2_cm2"]), 2)
+    nov_rows.append(rec)
+
+nov_comp = pd.DataFrame(nov_rows)
+display(nov_comp)
+nov_comp.to_csv("outputs/nov4_comparison.csv", index=False)
+
+# Grouped bar chart for the 4 November test files
+plot_cols = [c for c in nov_comp.columns if c != "coral_id"]
+ax = nov_comp.set_index("coral_id")[plot_cols].plot(kind="bar", figsize=(11, 4.5), rot=0, width=0.78)
+ax.set_ylabel("Projected Planar Area (cm²)")
+ax.set_title("4 November 2025 Test Files — Model Predictions vs. CPCe Excel Ground Truth")
+ax.grid(axis="y", alpha=0.25)
+ax.legend(fontsize=8.5, ncol=3)
+plt.tight_layout()
+plt.savefig("outputs/fig_nov4_comparison.png", bbox_inches="tight", dpi=120)
+plt.show()
 """
         )
     )

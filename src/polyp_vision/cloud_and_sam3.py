@@ -219,7 +219,15 @@ class SAM3CoralSegmenter:
         self.device = device
         self.name = f"sam3_concept_{device}"
         self.predictor = SAM3SemanticPredictor(
-            overrides={"model": weights, "task": "segment", "device": device, "conf": conf, "verbose": False}
+            overrides={
+                "model": weights,
+                "task": "segment",
+                "device": device,
+                "conf": conf,
+                "imgsz": 644,
+                "save": False,
+                "verbose": False,
+            }
         )
 
     def segment(

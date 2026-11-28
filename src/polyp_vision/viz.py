@@ -159,3 +159,89 @@ def render_mask_overlay(
         cv2.rectangle(overlay, (0, 0), (overlay.shape[1], 34), (15, 20, 30), -1)
         cv2.putText(overlay, title, (10, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2, cv2.LINE_AA)
     return overlay
+
+
+def plot_model_comparison_dashboard(
+    summary_df: pd.DataFrame,
+    title_suffix: str = "47 Clean-Calibrated Coral Photos",
+    save_path: Path | str | None = None,
+) -> plt.Figure:
+    """Create a 3-panel executive comparison across all local, MPS, and cloud models."""
+    df = summary_df.sort_values("median_ape_pct", ascending=True).reset_index(drop=True)
+    fig, axes = plt.subplots(1, 3, figsize=(17.5, 5.2), dpi=120)
+
+    palette = [
+        "#1b9e77",
+        "#2ca25f",
+        "#386cb0",
+        "#7570b3",
+        "#e7298a",
+        "#d95f02",
+        "#e6ab02",
+        "#666666",
+    ]
+    colors = [palette[i % len(palette)] for i in range(len(df))]
+    y_pos = np.arange(len(df))
+
+    # Panel 1: Median Absolute Percentage Error (lower is better)
+    ax = axes[0]
+    bars = ax.barh(y_pos, df["median_ape_pct"], color=colors, alpha=0.9, edgecolor="white")
+    ax.set_yticks(y_pos)
+    ax.set_yticklabels(df["model"], fontsize=9.5)
+    ax.invert_yaxis()
+    ax.set_xlabel("Median Absolute % Error (lower = better)")
+    ax.set_title(f"Accuracy (Median APE %)\n{title_suffix}", fontsize=11)
+    ax.grid(axis="x", alpha=0.25)
+    for bar, val in zip(bars, df["median_ape_pct"]):
+        ax.text(val + 0.5, bar.get_y() + bar.get_height() / 2, f"{val:.1f}%", va="center", fontsize=8.5)
+
+    # Panel 2: Within ±10% and ±15% of Manual CPCe (higher is better)
+    ax2 = axes[1]
+    h = 0.36
+    ax2.barh(y_pos - h / 2, df["within_10pct"], height=h, color="#1f77b4", alpha=0.9, label="Within ±10%")
+    ax2.barh(y_pos + h / 2, df["within_15pct"], height=h, color="#9ecae1", alpha=0.95, label="Within ±15%")
+    ax2.set_yticks(y_pos)
+    ax2.set_yticklabels([""] * len(df))
+    ax2.invert_yaxis()
+    ax2.set_xlim(0, 108)
+    ax2.set_xlabel("% of Corals Matching Manual CPCe")
+    ax2.set_title("Reliability (% Within Tolerance)\nHigher = Better", fontsize=11)
+    ax2.grid(axis="x", alpha=0.25)
+    ax2.legend(fontsize=8.5, loc="lower right")
+    for idx_r, row in df.iterrows():
+        ax2.text(row["within_10pct"] + 1.2, idx_r - h / 2, f"{row['within_10pct']:.0f}%", va="center", fontsize=8)
+
+    # Panel 3: Speed vs. Accuracy Trade-off (bubble size = model weight MB)
+    ax3 = axes[2]
+    label_offsets = {
+        "isnet_general_use": (-58, 13),
+        "SAM 3 (mps)": (10, -14),
+        "birefnet_general_lite": (-85, 13),
+    }
+    for i, row in df.iterrows():
+        w_mb = float(row.get("weights_mb", 50.0) or 50.0)
+        ms = max(float(row.get("avg_ms", 50.0) or 50.0), 10.0)
+        size = np.clip(60 + np.sqrt(w_mb) * 18, 70, 650)
+        ax3.scatter(ms, row["median_ape_pct"], s=size, color=colors[i], alpha=0.82, edgecolors="black", linewidth=0.7)
+        dx, dy = label_offsets.get(str(row["model"]), (7, 5))
+        ax3.annotate(
+            row["model"],
+            (ms, row["median_ape_pct"]),
+            textcoords="offset points",
+            xytext=(dx, dy),
+            fontsize=8.2,
+            fontweight="bold" if row["median_ape_pct"] < 6.0 else "normal",
+        )
+    ax3.set_xscale("log")
+    ax3.set_ylim(4.5, max(19.5, float(df["median_ape_pct"].max()) + 1.8))
+    ax3.set_xlabel("Avg Inference Time per Image (ms, log scale)")
+    ax3.set_ylabel("Median APE (%)")
+    ax3.set_title("Speed vs. Accuracy Trade-off\n(Bubble size = Model size MB)", fontsize=11)
+    ax3.grid(True, which="both", alpha=0.25)
+
+    plt.tight_layout()
+    if save_path is not None:
+        Path(save_path).parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(save_path, bbox_inches="tight")
+    return fig
+
