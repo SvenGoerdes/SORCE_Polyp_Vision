@@ -38,26 +38,18 @@ export interface SurvivalMatrixProps {
 type NormalizedSeverity = "healthy" | "warning" | "bio_risk" | "critical" | "missing";
 
 /**
- * True 3-step sequential navy-to-teal heatmap ramp (<5 Slate, 5–7 Sky, >7 Teal)
- * with calm border-white/10 outer borders, legible fill tint progression,
- * crisp 3px left accent strip, and distinct WCAG 1.4.1 tier glyphs.
+ * Velocity tier styling and WCAG 1.4.1 glyphs for the monthly growth slope readout.
  */
 const VELOCITY_TIERS = {
   slow: {
-    color: "#64748B",
-    tint: "rgba(30, 48, 72, 0.78)",
     textClass: "text-slate-200",
     TierIcon: Minus,
   },
   moderate: {
-    color: "#60A5FA",
-    tint: "rgba(14, 68, 108, 0.52)",
     textClass: "text-sky-300",
     TierIcon: ArrowUpRight,
   },
   fast: {
-    color: "#2DD4BF",
-    tint: "rgba(13, 104, 118, 0.48)",
     textClass: "text-teal-300",
     TierIcon: TrendingUp,
   },
@@ -155,42 +147,32 @@ function computeVelocityInfo(
 const TILE_STYLE: Record<
   NormalizedSeverity,
   {
-    container: string;
     iconColor: string;
     label: string;
     Icon: typeof CheckCircle2;
   }
 > = {
   healthy: {
-    container: "border-white/10 border-l-[3px] hover:border-white/20 hover:brightness-110",
     iconColor: "text-[var(--color-accent-text)]",
     label: "Healthy",
     Icon: CheckCircle2,
   },
   warning: {
-    container:
-      "bg-[var(--color-status-warning-subtle)] border-[var(--color-status-warning)]/55 hover:border-[var(--color-status-warning)]",
     iconColor: "text-[var(--color-status-warning)]",
     label: "Calib. Check",
     Icon: AlertTriangle,
   },
   bio_risk: {
-    container:
-      "bg-rose-500/10 border-rose-400/35 hover:border-rose-400/65 text-rose-200",
     iconColor: "text-rose-300",
     label: "Bio Risk",
     Icon: TrendingDown,
   },
   critical: {
-    container:
-      "bg-[var(--color-status-danger-subtle)] border-[var(--color-status-danger)]/55 hover:border-[var(--color-status-danger)]",
     iconColor: "text-[var(--color-status-danger)]",
     label: "Critical / Dead",
     Icon: XCircle,
   },
   missing: {
-    container:
-      "bg-[var(--color-bg-elevated)] border-[var(--color-border-subtle)] hover:border-[var(--color-border-strong)]",
     iconColor: "text-[var(--color-text-muted)]",
     label: "Missing / Unknown",
     Icon: HelpCircle,
@@ -263,28 +245,11 @@ export function SurvivalMatrix({
     return tally;
   }, [items, anomalySlotMap]);
 
-  const earliestBaselineShort = useMemo(() => {
-    let earliest: string | null = null;
-    for (const s of series) {
-      for (const p of s.points) {
-        if (p.date && (earliest === null || p.date < earliest)) {
-          earliest = p.date;
-        }
-      }
-    }
-    if (!earliest) return "baseline";
-    const parts = formatDateShort(earliest).split(" ");
-    if (parts.length === 2 && parts[1].length === 4) {
-      return `${parts[0]} '${parts[1].slice(2)}`;
-    }
-    return formatDateShort(earliest);
-  }, [series]);
-
   const singleStructure = groupedByStructure.length === 1 ? groupedByStructure[0] : null;
 
   return (
     <Card padding="none" className="rounded-2xl px-3 py-2.5 space-y-1.5">
-      {/* Compact Header + Icon+Dot 3-Step Velocity Legend + Status Counts + Record Replant */}
+      {/* Compact Header + Status Counts + Record Replant */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
           <div className="flex items-center gap-1.5">
@@ -343,52 +308,6 @@ export function SurvivalMatrix({
                 <span>Missing ({counts.missing})</span>
               </span>
             )}
-
-            {/* Sequential Heatmap Swatch + Tier Icon Legend matching tile fills & left accent bars */}
-            <span
-              className="hidden md:inline-flex items-center gap-2.5 pl-2.5 border-l border-[var(--color-border-subtle)] text-xs text-white/80 tabular-nums"
-              title={`Sequential heatmap fill, left accent bar, and tier glyph encode overall monthly growth velocity since ${earliestBaselineShort}`}
-            >
-              <span className="text-[var(--color-text-secondary)] font-medium">
-                Growth (avg since {earliestBaselineShort}):
-              </span>
-              <span className="inline-flex items-center gap-1 text-slate-200">
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-3.5 w-5 rounded-[3px] border border-white/20 border-l-[3px] shrink-0"
-                  style={{
-                    backgroundColor: VELOCITY_TIERS.slow.tint,
-                    borderLeftColor: VELOCITY_TIERS.slow.color,
-                  }}
-                />
-                <Minus className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                <span>Slow &lt;5</span>
-              </span>
-              <span className="inline-flex items-center gap-1 text-sky-300">
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-3.5 w-5 rounded-[3px] border border-white/20 border-l-[3px] shrink-0"
-                  style={{
-                    backgroundColor: VELOCITY_TIERS.moderate.tint,
-                    borderLeftColor: VELOCITY_TIERS.moderate.color,
-                  }}
-                />
-                <ArrowUpRight className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                <span>Mod 5–7</span>
-              </span>
-              <span className="inline-flex items-center gap-1 text-teal-300">
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-3.5 w-5 rounded-[3px] border border-white/20 border-l-[3px] shrink-0"
-                  style={{
-                    backgroundColor: VELOCITY_TIERS.fast.tint,
-                    borderLeftColor: VELOCITY_TIERS.fast.color,
-                  }}
-                />
-                <TrendingUp className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                <span>Fast &gt;7 cm²/mo</span>
-              </span>
-            </span>
           </div>
         </div>
 
@@ -494,15 +413,6 @@ export function SurvivalMatrix({
                         ? tier.textClass
                         : style.iconColor;
 
-                    // Calm border-white/10 outer ring + crisp 3px colored left velocity strip only
-                    const healthyInlineStyle =
-                      sev === "healthy"
-                        ? {
-                            backgroundColor: tier.tint,
-                            borderLeftColor: tier.color,
-                          }
-                        : undefined;
-
                     const tooltipDetail = matchedAnomaly
                       ? `${item.slot_code} (${primaryLabel}): ${formatAnomalyDeltaChip(matchedAnomaly)}${
                           overallSlopeStr && velInfo
@@ -526,16 +436,14 @@ export function SurvivalMatrix({
                           }
                         }}
                         title={tooltipDetail}
-                        style={healthyInlineStyle}
                         className={[
-                          "tap-clean group flex flex-col justify-between gap-1 rounded-xl border px-2.5 py-1.5 text-left min-h-[56px]",
-                          "transition-[transform,background-color,border-color,filter] duration-150 ease-out",
+                          "tap-clean group flex flex-col justify-between gap-1 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] hover:bg-[var(--color-bg-hover)] hover:border-white/20 px-2.5 py-1.5 text-left min-h-[56px]",
+                          "transition-[transform,background-color,border-color] duration-150 ease-out",
                           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent-solid)]",
                           canJump
                             ? "cursor-pointer active:scale-[0.96]"
                             : "cursor-default opacity-75",
                           isReplantedHistory ? "opacity-65" : "",
-                          style.container,
                         ].join(" ")}
                       >
                         {/* Top Row: Slot Code + Cycle + Area cm² + Semantic Icon */}
@@ -559,9 +467,7 @@ export function SurvivalMatrix({
                                 : "—"}
                             </span>
                             <Icon
-                              className={`h-3.5 w-3.5 shrink-0 ${
-                                sev === "healthy" ? tier.textClass : style.iconColor
-                              }`}
+                              className={`h-3.5 w-3.5 shrink-0 ${style.iconColor}`}
                               strokeWidth={1.75}
                             />
                           </span>

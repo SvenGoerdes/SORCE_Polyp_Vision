@@ -39,21 +39,6 @@ export interface AnalyticsViewProps {
   onJumpToMeasurement: (measurementId: number) => void;
 }
 
-function shortAnomalyCategory(raw: string): string {
-  switch (raw.toLowerCase()) {
-    case "calibration_dip":
-      return "calibration dip";
-    case "shrinkage_alert":
-      return "shrinkage";
-    case "bleaching_spike":
-      return "bleaching";
-    case "disease_spike":
-      return "disease";
-    default:
-      return raw.replace(/_/g, " ").toLowerCase();
-  }
-}
-
 export function AnalyticsView({
   nurseryId,
   onSelectNursery,
@@ -210,37 +195,8 @@ export function AnalyticsView({
     return `${formatDateShort(sorted[0])} – ${formatDateShort(sorted[sorted.length - 1])}`;
   }, [overview?.dates]);
 
-  const alertMetrics = useMemo(() => {
-    const bioAlerts = overview?.kpis.health_alerts ?? 0;
-    const anomalies = overview?.anomalies ?? [];
-    const totalFlags = bioAlerts + anomalies.length;
-
-    if (totalFlags === 0) {
-      return {
-        totalFlags: 0,
-        subtext: "No health or calibration flags",
-      };
-    }
-
-    const parts: string[] = [];
-    if (bioAlerts > 0) {
-      parts.push(`${bioAlerts} health ${bioAlerts === 1 ? "flag" : "flags"}`);
-    }
-
-    const anomalyCounts = new Map<string, number>();
-    for (const a of anomalies) {
-      const cat = shortAnomalyCategory(a.type);
-      anomalyCounts.set(cat, (anomalyCounts.get(cat) ?? 0) + 1);
-    }
-    for (const [cat, cnt] of anomalyCounts.entries()) {
-      parts.push(`${cnt} ${cat}`);
-    }
-
-    return {
-      totalFlags,
-      subtext: parts.slice(0, 3).join(" · "),
-    };
-  }, [overview?.kpis.health_alerts, overview?.anomalies]);
+  const totalHealthAlerts =
+    (overview?.kpis.health_alerts ?? 0) + (overview?.anomalies?.length ?? 0);
 
   const isChdbEngine = useMemo(() => {
     const eng = (overview?.engine ?? "").toLowerCase();
@@ -515,11 +471,11 @@ export function AnalyticsView({
               <p className="text-xs text-[var(--color-text-muted)]">Planar area velocity</p>
             </Card>
 
-            {/* KPI 4: Health Alerts — Bold off-white numeral + inline translucent status pill */}
+            {/* KPI 4: Health Alerts */}
             <Card padding="none" className="rounded-xl py-2 px-3 space-y-0.5">
               <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--color-text-secondary)]">
                 <span>Health Alerts</span>
-                {alertMetrics.totalFlags > 0 ? (
+                {totalHealthAlerts > 0 ? (
                   <AlertTriangle
                     className="h-3.5 w-3.5 text-[var(--color-status-warning)]"
                     strokeWidth={1.75}
@@ -532,31 +488,12 @@ export function AnalyticsView({
                 )}
               </div>
               {overviewQuery.isLoading && !kpis ? (
-                <div className="h-7 w-28 rounded-md bg-[var(--color-bg-elevated)] animate-pulse" />
+                <div className="h-7 w-16 rounded-md bg-[var(--color-bg-elevated)] animate-pulse" />
               ) : (
-                <div className="flex items-center gap-2">
-                  <span className="text-2xl font-bold leading-tight tracking-[-0.02em] text-[var(--color-text-primary)] tabular-nums">
-                    {alertMetrics.totalFlags}
-                  </span>
-                  {alertMetrics.totalFlags > 0 ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-status-warning)]/15 border border-[var(--color-status-warning)]/35 px-2 py-0.5 text-xs font-semibold text-[var(--color-status-warning)] whitespace-nowrap">
-                      <AlertTriangle className="h-3 w-3 shrink-0" strokeWidth={1.75} />
-                      Active
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-status-success)]/15 border border-[var(--color-status-success)]/35 px-2 py-0.5 text-xs font-semibold text-[var(--color-status-success)] whitespace-nowrap">
-                      <CheckCircle2 className="h-3 w-3 shrink-0" strokeWidth={1.75} />
-                      All Clear
-                    </span>
-                  )}
+                <div className="text-2xl font-bold leading-tight tracking-[-0.02em] text-[var(--color-text-primary)] tabular-nums">
+                  {totalHealthAlerts}
                 </div>
               )}
-              <p
-                className="text-xs text-[var(--color-text-muted)] tabular-nums truncate"
-                title={alertMetrics.subtext}
-              >
-                {alertMetrics.subtext}
-              </p>
             </Card>
 
             {/* KPI 5: Reviewed (All Dives) — clarifies cross-dive denominator vs single-dive Review Queue */}

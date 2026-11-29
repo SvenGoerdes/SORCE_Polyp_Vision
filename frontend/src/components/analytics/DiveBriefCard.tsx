@@ -1,10 +1,8 @@
 import React, { useMemo, useState } from "react";
 import {
   AlertOctagon,
-  AlertTriangle,
   ArrowRight,
   ArrowUpRight,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Loader2,
@@ -70,38 +68,32 @@ function formatBriefText(raw: string): React.ReactNode {
   );
 }
 
-function priorityBadgeMeta(priority: string): {
+function priorityMeta(priority: string): {
   label: string;
-  pillClass: string;
+  textClass: string;
   cardBorderClass: string;
-  icon: typeof AlertTriangle;
 } {
   switch (priority.toLowerCase()) {
     case "critical":
     case "high":
+    case "urgent":
       return {
         label: priority.toLowerCase() === "critical" ? "Critical" : "High",
-        pillClass:
-          "bg-rose-500/15 border border-rose-400/40 text-rose-200",
+        textClass: "text-rose-400",
         cardBorderClass: "border-l-2 border-l-rose-400/70",
-        icon: AlertOctagon,
       };
     case "medium":
       return {
         label: "Medium",
-        pillClass:
-          "bg-amber-500/15 border border-amber-400/40 text-amber-200",
+        textClass: "text-amber-300",
         cardBorderClass: "border-l-2 border-l-amber-400/70",
-        icon: AlertTriangle,
       };
     case "low":
     default:
       return {
-        label: "Positive",
-        pillClass:
-          "bg-emerald-500/15 border border-emerald-400/35 text-emerald-200",
+        label: priority.toLowerCase() === "positive" ? "Positive" : "Low",
+        textClass: "text-slate-300",
         cardBorderClass: "border-l-2 border-l-emerald-400/60",
-        icon: CheckCircle2,
       };
   }
 }
@@ -258,8 +250,7 @@ export function DiveBriefCard({
                     return showAllActions ? sorted : sorted.slice(0, 2);
                   })().map(
                     (item, idx) => {
-                      const pMeta = priorityBadgeMeta(item.priority);
-                      const PIcon = pMeta.icon;
+                      const pMeta = priorityMeta(item.priority);
                       return (
                         <li
                           key={`${idx}-${item.action}`}
@@ -272,10 +263,9 @@ export function DiveBriefCard({
                             <div className="min-w-0 flex-1 space-y-1">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <span
-                                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold leading-none whitespace-nowrap ${pMeta.pillClass}`}
+                                  className={`text-xs font-semibold leading-none whitespace-nowrap ${pMeta.textClass}`}
                                 >
-                                  <PIcon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-                                  <span>{pMeta.label}</span>
+                                  {pMeta.label}
                                 </span>
                                 {item.slot_codes.map((code) => {
                                   const measurementId = slotToMeasurementId.get(code.toUpperCase());
