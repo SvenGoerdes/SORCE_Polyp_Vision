@@ -227,12 +227,27 @@ export function ImportView({
     },
   });
 
+  const resolveBatchDate = (
+    files: { exif_date: string | null }[],
+    inferredDate: string | null
+  ): string | null => {
+    const counts = new Map<string, number>();
+    for (const f of files) {
+      if (f.exif_date) counts.set(f.exif_date, (counts.get(f.exif_date) ?? 0) + 1);
+    }
+    const top = Array.from(counts.entries()).sort((a, b) => b[1] - a[1])[0];
+    return top?.[0] || inferredDate || null;
+  };
+
   const scanMutation = useMutation({
     mutationFn: (folder: string) => scanFolder(folder, activeNursery?.id ?? null),
     onSuccess: (res) => {
       setSourceFolder(res.folder_path);
-      const firstExif = res.files.find((f) => f.exif_date)?.exif_date || res.inferred_date || null;
-      setExifInferredDate(firstExif);
+      const detectedDate = resolveBatchDate(res.files, res.inferred_date);
+      setExifInferredDate(detectedDate);
+      if (detectedDate) {
+        setDiveDate(detectedDate);
+      }
       setStagedFiles(
         res.files.map((f) => ({
           ...f,
@@ -242,7 +257,7 @@ export function ImportView({
       onToast(
         "success",
         `Staged ${res.files.length} photo${res.files.length === 1 ? "" : "s"}`,
-        res.folder_path
+        detectedDate ? `${res.folder_path} · Dive date ${detectedDate}` : res.folder_path
       );
     },
     onError: (err) => {
@@ -261,8 +276,11 @@ export function ImportView({
     },
     onSuccess: ({ res, previewMap }) => {
       setSourceFolder(res.folder_path);
-      const firstExif = res.files.find((f) => f.exif_date)?.exif_date || res.inferred_date || null;
-      setExifInferredDate(firstExif);
+      const detectedDate = resolveBatchDate(res.files, res.inferred_date);
+      setExifInferredDate(detectedDate);
+      if (detectedDate) {
+        setDiveDate(detectedDate);
+      }
       setStagedFiles(
         res.files.map((f) => ({
           ...f,
@@ -273,7 +291,9 @@ export function ImportView({
       onToast(
         "success",
         `Uploaded & staged ${res.files.length} photo${res.files.length === 1 ? "" : "s"}`,
-        "MD5 hashes checked for duplicates."
+        detectedDate
+          ? `Dive date set to ${detectedDate} from photo EXIF · MD5 checked.`
+          : "MD5 hashes checked for duplicates."
       );
     },
     onError: (err) => {
