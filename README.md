@@ -15,6 +15,7 @@ Built for **Big Berlin Hack 2026** — engineered **100% offline-first** for sta
 | **ClickHouse (`chDB`)** | Embedded in-process ClickHouse SQL over atomic local Parquet (+ SQLite fallback) | Sub-millisecond longitudinal growth slopes, survival matrices, replant cycle splits, and automatic Sep-2025 calibration dip / shrinkage anomaly detection — 100% offline. |
 | **Distil Labs (*Going Offline*)** | Fine-tuned **`sorce-coral-triage`** (`Qwen3-4B-Instruct-2507`, `Q4_K_M` GGUF, `2.38 GB` in Ollama) | Measurement-driven offline coral triage & dive-team briefings (works with zero free-text notes): **`90.0%` primary** (`+30.0%` vs base, matching teacher) & **`92.9%` triage accuracy** (`+35.8%`, beating teacher) in `~0.8–4.0 s` locally. |
 | **Google DeepMind** | Opt-in **`Gemini 4 Carbon`** (`google-genai`, `1024px` JPEG `q=82`, `86.8 KB/img`) | Best overall segmentation/ruler fallback (`R² = 0.9921`, `4.11%` median APE) + zero-shot multi-label health diagnostics via **Rerun with Gemini**, OFF by default for zero-internet dives. |
+| **Gradium** | Opt-in real-time voice (`POST /speech/asr` + `/speech/tts`, relayed by the local backend so the key never reaches the browser) | When online, divers **dictate field notes** (mic button next to the triage notes, transcript feeds the local Distil Labs triage) and **listen to the dive-team briefing** (Listen button). Offline, both buttons simply report "needs internet". |
 | **Aikido Security** | Loopback-only FastAPI sidecar (`127.0.0.1`), optional per-launch `POLYP_API_TOKEN`, canonical path-traversal guards, zero committed secrets/data/binaries | Clean local-first security posture ready for field deployment. |
 
 ---
@@ -87,6 +88,7 @@ All models are downloaded cleanly from public sources or configured optionally �
 | **`DINOv2-Small` (`timm` / HF)** | ~88 MB | Offline longitudinal coral Re-ID | **Yes** (for Re-ID) | `scripts/download_models.py` (public Apache-2.0 on Hugging Face) |
 | **Distil Labs `Qwen3-4B` (`sorce-coral-triage`)** | 2.38 GB | Offline coral triage & dive-team briefing | **Optional** *(auto-fallback)* | See Ollama setup below (without Ollama, built-in offline scientific fallback runs automatically) |
 | **Google `Gemini 4 Carbon`** | Cloud (`87 KB/img`) | Opt-in **Rerun with Gemini** health & ruler fallback | **Optional** | Copy `.env.example` → `.env` and set `GEMINI_API_KEY=...` |
+| **Gradium voice (STT + TTS)** | Cloud | Opt-in dictated field notes & read-aloud dive briefing | **Optional** | Set `GRADIUM_API_KEY=...` in `.env` |
 | **Benchmark-only models** (`BiRefNet`, `FastSAM`, `YOLOE`) | ~276 MB | Reproducing research notebooks (`01`, `02`) | **Optional** | `.venv/bin/python scripts/download_models.py --all` |
 
 ### Setting Up the Optional Local Offline SLM (Ollama + Distil Labs)
@@ -111,6 +113,7 @@ Copy `.env.example` to `.env` (never commit `.env`):
 cp .env.example .env
 ```
 - `GEMINI_API_KEY` — enables the optional **Rerun with Gemini** button in the Review Workbench (`~87 KB/photo`).
+- `GRADIUM_API_KEY` — enables optional online voice: dictate field notes in Review and hear the dive briefing in Analytics (English, voice "Marlowe"; text capped at 1,400 characters per request for the free tier).
 - `POLYP_SLM_URL` / `POLYP_SLM_MODEL` — defaults to `http://127.0.0.1:11434/v1` and `sorce-coral-triage` (auto-falls back to `qwen3:4b` → offline rules).
 - `POLYP_DATA_DIR` / `POLYP_MODELS_DIR` — defaults to `.polyp_vision_data` and `models`.
 

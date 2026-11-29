@@ -54,9 +54,13 @@ class Settings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("GEMINI_API_KEY", "GOOGLE_API_KEY", "gemini_api_key"),
     )
+    gradium_api_key: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("GRADIUM_API_KEY", "gradium_api_key"),
+    )
     version: str = "0.1.0"
 
-    @field_validator("api_token", "gemini_api_key", mode="before")
+    @field_validator("api_token", "gemini_api_key", "gradium_api_key", mode="before")
     @classmethod
     def _empty_str_to_none(cls, value: Any) -> Any:
         if isinstance(value, str) and not value.strip():

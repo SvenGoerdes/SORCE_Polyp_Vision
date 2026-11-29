@@ -61,6 +61,7 @@ class HealthResponse(BaseModel):
     status: str = "ok"
     offline_ready: bool
     gemini_configured: bool
+    gradium_configured: bool = False
     chdb_available: bool
     slm_engine: str
     slm_online: bool
