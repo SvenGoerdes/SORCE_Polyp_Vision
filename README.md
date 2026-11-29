@@ -2,7 +2,7 @@
 
 Automated coral fragment projected planar area ($\text{cm}^2$) measurement, offline individual coral re-identification (Re-ID), longitudinal growth analytics, and health monitoring for [SORCE](https://sorce.org/expeditions/) coral restoration nurseries in Lombok, Indonesia.
 
-Built for **Big Berlin Hack 2026** — engineered **100% offline-first** for basic field Windows/macOS laptops and **Docker**, with optional ultra-low-bandwidth (`86.8 KB/photo`, ~€0.039 per 1,000 corals on Indonesian mobile data) **Google Gemini 4 Carbon** cloud assist.
+Built for **Big Berlin Hack 2026** — engineered **100% offline-first** for standard Windows/macOS field laptops and **Docker**, with optional ultra-low-bandwidth (`86.8 KB/photo`, ~€0.039 per 1,000 corals on Indonesian mobile data) **Google Gemini 4 Carbon** cloud assist.
 
 ---
 
@@ -14,8 +14,105 @@ Built for **Big Berlin Hack 2026** — engineered **100% offline-first** for bas
 | **Fast Local CV & Re-ID** | `FastCoralPipeline` (CoreML / ONNX Runtime `ISNet` + `DINOv2-S@336` + NOAA Hard-Negatives + `CosineMetricHead`) | **13 × 12 MP dive photos in `1.53 s`** (`117.9 ms/img` on MacBook Pro M5 Pro; `667 ms/img` strict CPU) with zero quality regression (`R² = 0.9869`, `MAPE = 6.94%`, `60/60` ruler). |
 | **ClickHouse (`chDB`)** | Embedded in-process ClickHouse SQL over atomic local Parquet (+ SQLite fallback) | Sub-millisecond longitudinal growth slopes, survival matrices, replant cycle splits, and automatic Sep-2025 calibration dip / shrinkage anomaly detection — 100% offline. |
 | **Distil Labs (*Going Offline*)** | Fine-tuned **`sorce-coral-triage`** (`Qwen3-4B-Instruct-2507`, `Q4_K_M` GGUF, `2.38 GB` in Ollama) | Measurement-driven offline coral triage & dive-team briefings (works with zero free-text notes): **`90.0%` primary** (`+30.0%` vs base, matching teacher) & **`92.9%` triage accuracy** (`+35.8%`, beating teacher) in `~0.8–4.0 s` locally. |
-| **Google DeepMind** | Opt-in **`Gemini 4 Carbon`** (`google-genai`, `1024px` JPEG `q=82`, `86.8 KB/img`) | Best overall segmentation/ruler fallback (`R² = 0.9921`, `4.11%` median APE) + zero-shot multi-label health diagnostics, OFF by default for zero-internet dives. |
+| **Google DeepMind** | Opt-in **`Gemini 4 Carbon`** (`google-genai`, `1024px` JPEG `q=82`, `86.8 KB/img`) | Best overall segmentation/ruler fallback (`R² = 0.9921`, `4.11%` median APE) + zero-shot multi-label health diagnostics via **Rerun with Gemini**, OFF by default for zero-internet dives. |
 | **Aikido Security** | Loopback-only FastAPI sidecar (`127.0.0.1`), optional per-launch `POLYP_API_TOKEN`, canonical path-traversal guards, zero committed secrets/data/binaries | Clean local-first security posture ready for field deployment. |
+
+---
+
+## Running on a New Machine (Quickstart)
+
+> **Why aren't `models/` or `Data/` in Git?**
+> Large binary weights (`*.onnx`, `*.pt`, `*.gguf`) and SORCE's unpublished academic reef imagery (`Data/`) are intentionally excluded from GitHub. Everything needed to run the full application downloads cleanly in one command below — and you can test with **any coral/object photos containing a ruler or scale bar**.
+
+### Prerequisites
+- **Python 3.12** + [`uv`](https://docs.astral.sh/uv/) (for local dev / Tauri)
+- **Node.js 20+** & `npm` (for local dev / Tauri)
+- **Optional:** [Ollama](https://ollama.com/) (for local LLM triage & dive briefings; without Ollama, the built-in offline scientific rules engine runs automatically)
+- **Optional:** [Docker Desktop](https://www.docker.com/products/docker-desktop/) (for zero-dependency containerized launch)
+
+### Option A — Local Full-Stack App (Fastest)
+
+```bash
+# 1. Clone the repository
+git clone https://github.com/SvenGoerdes/SORCE_Polyp_Vision.git
+cd SORCE_Polyp_Vision
+
+# 2. Install Python 3.12 backend & React frontend dependencies
+uv sync --python 3.12
+npm --prefix frontend install
+
+# 3. Pre-download the 3 core offline CV/Re-ID weights (~345 MB total into ./models)
+#    After this step, the entire workbench runs 100% offline.
+.venv/bin/python scripts/download_models.py
+
+# 4. Launch FastAPI + Vite on automatic free local ports
+.venv/bin/python scripts/dev_stack.py
+```
+
+Open the printed `Frontend (Vite)` URL (e.g. `http://127.0.0.1:<port>`):
+- **Without private `Data/`:** In the **Import** tab, click **Create New Nursery**, drag & drop your own coral/ruler photos (or pick a local folder), and run the full 5-view workflow (`Import → Match Review → Review → Analytics → Export`).
+- **With SORCE `Data/` (internal team):** Click **Load SORCE Demo Data** in the Import tab (or run `.venv/bin/python scripts/seed_sorce_demo.py`) to load the May–Nov 2025 baseline and leave `Data/5. March 2026` ready for live import.
+
+### Option B — Cross-Platform Docker / Docker Compose
+
+```bash
+# Optional: pre-cache the ~345 MB offline weights into ./models before going offline
+docker compose build
+docker compose run --rm polyp-vision python scripts/download_models.py
+
+# Start the full offline workbench (FastAPI + built React SPA)
+docker compose up
+```
+
+Open **`http://127.0.0.1:8000`** (override port via `POLYP_PORT=8080 docker compose up`). Persistent SQLite state, masks, crops, and cached weights live in `./.polyp_vision_data` and `./models`.
+
+### Option C — Native Desktop App (Tauri v2, Windows / macOS)
+
+```bash
+# Requires Rust toolchain (rustup) + Python/Node setup from Option A
+.venv/bin/python scripts/build_sidecar.py
+npm --prefix frontend run tauri build
+```
+
+---
+
+## Model Weights & Optional AI Setup
+
+All models are downloaded cleanly from public sources or configured optionally — no manual file hunting required:
+
+| Model | Size | Purpose | Required? | How to Get It |
+| :--- | :---: | :--- | :---: | :--- |
+| **`ISNet-general-use` (ONNX)** | ~179 MB | Default offline coral segmentation | **Yes** (auto-cached) | `scripts/download_models.py` (or auto-downloads on first batch) |
+| **`SAM 2.1 Tiny` (`sam2.1_t.pt`)** | ~78 MB | 1-click interactive mask refinement (`+1`/`-1`) | **Yes** (for SAM clicks) | `scripts/download_models.py` (or auto-downloads on first click) |
+| **`DINOv2-Small` (`timm` / HF)** | ~88 MB | Offline longitudinal coral Re-ID | **Yes** (for Re-ID) | `scripts/download_models.py` (public Apache-2.0 on Hugging Face) |
+| **Distil Labs `Qwen3-4B` (`sorce-coral-triage`)** | 2.38 GB | Offline coral triage & dive-team briefing | **Optional** *(auto-fallback)* | See Ollama setup below (without Ollama, built-in offline scientific fallback runs automatically) |
+| **Google `Gemini 4 Carbon`** | Cloud (`87 KB/img`) | Opt-in **Rerun with Gemini** health & ruler fallback | **Optional** | Copy `.env.example` → `.env` and set `GEMINI_API_KEY=...` |
+| **Benchmark-only models** (`BiRefNet`, `FastSAM`, `YOLOE`) | ~276 MB | Reproducing research notebooks (`01`, `02`) | **Optional** | `.venv/bin/python scripts/download_models.py --all` |
+
+### Setting Up the Optional Local Offline SLM (Ollama + Distil Labs)
+
+The app works **100% offline even without Ollama** (falling back to our deterministic scientific triage & briefing engine). To enable local neural triage and briefings:
+
+1. **Quickest local LLM (1 command, public `Qwen3-4B`):**
+   ```bash
+   ollama pull qwen3:4b
+   ```
+   `src/polyp_vision/api/slm.py` automatically detects `qwen3:4b` on `http://127.0.0.1:11434/v1` whenever `sorce-coral-triage` is not registered.
+2. **Exact Distil Labs fine-tuned model (`sorce-coral-triage`, `+30%` accuracy):**
+   Place `sorce-coral-triage-Q4_K_M.gguf` into `models/distil_labs/` (reproducible from our committed Distil Labs dataset, scripts, and config in [`distil_labs/README.md`](distil_labs/README.md)), then register it in Ollama:
+   ```bash
+   ollama create sorce-coral-triage -f distil_labs/Modelfile
+   ```
+
+### Optional Environment Variables (`.env`)
+
+Copy `.env.example` to `.env` (never commit `.env`):
+```bash
+cp .env.example .env
+```
+- `GEMINI_API_KEY` — enables the optional **Rerun with Gemini** button in the Review Workbench (`~87 KB/photo`).
+- `POLYP_SLM_URL` / `POLYP_SLM_MODEL` — defaults to `http://127.0.0.1:11434/v1` and `sorce-coral-triage` (auto-falls back to `qwen3:4b` → offline rules).
+- `POLYP_DATA_DIR` / `POLYP_MODELS_DIR` — defaults to `.polyp_vision_data` and `models`.
 
 ---
 
@@ -92,56 +189,28 @@ Compressing `4000×3000` (`5.75 MB`) field JPEGs to `1024px` (`q=82`) reduces up
 │   ├── dataset.py / ruler.py / segmenters.py   # EXIF-safe loader, 3-type ruler, ISNet/BiRefNet/SAM 2.1
 │   ├── fast_pipeline.py                        # 4-stage CoreML/ORT + DINOv2-S FastCoralPipeline (9.45× speedup)
 │   ├── reid.py / cloud_and_sam3.py             # Offline Coral Re-ID & opt-in Gemini 4 Carbon / SAM 3
-│   └── api/                                    # FastAPI sidecar (SQLite WAL, chDB, Ollama SLM, Re-ID, CPCe Export)
+│   └── api/                                    # FastAPI sidecar (SQLite WAL, chDB, Ollama SLM, Re-ID, Excel Export)
 ├── frontend/
 │   ├── src/                                    # React 19 + TS + Vite + Tailwind v4 5-view workbench
 │   └── src-tauri/                              # Tauri v2 Windows/macOS desktop wrapper & sidecar manager
 ├── distil_labs/                                # Distil Labs distillation configs, scripts, Modelfile & eval reports
 ├── research/                                   # 60-run zero-leakage public coral datasets Re-ID benchmark
-├── tests/api/                                  # Automated FastAPI/Re-ID/chDB/CPCe regression test suite
+├── tests/api/                                  # Automated FastAPI/Re-ID/chDB/Export regression test suite
 ├── Dockerfile & docker-compose.yml             # Cross-platform offline-first Docker deployment
 ├── scripts/
 │   ├── dev_stack.py                            # Single-command ephemeral-port FastAPI + Vite dev launcher
-│   ├── seed_sorce_demo.py                      # Seed May–Nov 2025 SORCE baseline (leaves Mar 2026 for live drop)
+│   ├── download_models.py                      # One-time offline weight pre-fetcher (core ~345 MB or --all)
+│   ├── seed_sorce_demo.py                      # Seed May–Nov 2025 SORCE baseline (when Data/ is present)
 │   ├── build_sidecar.py                        # PyInstaller --onedir Windows/macOS sidecar packager
-│   ├── benchmark_speedclimbing.py              # Reproducible MPS & CPU speedclimbing harness
-│   └── download_models.py                      # One-time offline weight pre-fetcher
+│   └── benchmark_speedclimbing.py              # Reproducible MPS & CPU speedclimbing harness
 ├── notebooks/                                  # Executed validation & Re-ID experiment notebooks (01, 02, 03)
 └── outputs/                                    # Committed benchmark CSVs, speedclimbing_report.json & figures
 ```
 
-## Quickstart
+---
 
-### Option A — Local Development Stack (Fastest)
-```bash
-# 1. Install Python 3.12 dependencies with uv & frontend packages
-uv sync --python 3.12
-npm --prefix frontend install
+## Verification Commands
 
-# 2. Pre-download offline CV models (then runs 100% offline)
-.venv/bin/python scripts/download_models.py
-
-# 3. Optional: seed real SORCE May–Nov 2025 baseline (leaves March 2026 for live demo drop)
-.venv/bin/python scripts/seed_sorce_demo.py
-
-# 4. Launch fullstack app (FastAPI + Vite on automatic free ports)
-.venv/bin/python scripts/dev_stack.py
-```
-
-### Option B — Cross-Platform Docker / Docker Compose
-```bash
-docker compose up --build
-# Serves the full offline workbench on http://127.0.0.1:8080 (persists SQLite/masks in named volume)
-```
-
-### Option C — Tauri v2 Desktop App (Windows / macOS)
-```bash
-# Build PyInstaller sidecar + Tauri v2 desktop bundle
-.venv/bin/python scripts/build_sidecar.py
-npm --prefix frontend run tauri build
-```
-
-### Verification Commands
 ```bash
 .venv/bin/python -m pytest tests/ -v
 npm --prefix frontend run build
