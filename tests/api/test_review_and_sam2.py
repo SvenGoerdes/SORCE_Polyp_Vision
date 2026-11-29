@@ -25,6 +25,7 @@ from polyp_vision.api.db import get_db
 from polyp_vision.api.main import create_app
 from polyp_vision.api.mask_io import load_binary_mask
 from polyp_vision.cloud_and_sam3 import GeminiAnalysisResult
+from polyp_vision.segmenters import SegmentationResult
 
 
 def _create_coral_photo(
@@ -430,3 +431,186 @@ def test_offline_triage_and_gemini_503_plus_mocked_retry_200(review_env) -> None
     # Persisted on GET /api/measurements/{id}
     det2 = client.get(f"/api/measurements/{mid_b1}").json()
     assert det2["gemini_result"]["model_name"] == "gemini-4-carbon"
+
+
+def test_gemini_rescan_offline_503_and_mocked_200_updates_mask_ruler_area(review_env) -> None:
+    """Verify /gemini-rescan returns 503 offline, retries transient 504, re-segments via SAM 2.1
+    box prompt (with ISNet fallback), invalidates cached RGBA crops, and persists updated mask/ruler/area."""
+    client, settings, photos_dir, app = review_env
+    nid = client.post(
+        "/api/nurseries",
+        json={"name": "Gemini Rescan Nursery", "site": "Lombok", "structure_name": "Rope A"},
+    ).json()["id"]
+
+    photo = _create_coral_photo(photos_dir / "E2.JPG", width=800, height=600, radius=105, with_hole=True)
+    sess_id = _run_batch_and_wait(
+        client, nid, [{"source_path": str(photo), "coral_code": "E2"}], "2025-09-01"
+    )
+    mid = client.get(f"/api/measurements?session_id={sess_id}").json()[0]["id"]
+    orig = client.get(f"/api/measurements/{mid}").json()
+    assert orig["seg_model"] == "opencv"
+
+    # Seed cached RGBA crop so we can assert cache invalidation on rescan
+    crop_resp = client.get(f"/api/measurements/{mid}/crop.png")
+    assert crop_resp.status_code == 200
+    rgba_cache = settings.crops_dir / f"{mid}_crop_rgba.png"
+    assert rgba_cache.is_file()
+
+    # 1. Non-existent measurement -> 404
+    assert client.post("/api/measurements/999999/gemini-rescan").status_code == 404
+
+    # 2. Offline without GEMINI_API_KEY -> clean 503
+    off_resp = client.post(f"/api/measurements/{mid}/gemini-rescan")
+    assert off_resp.status_code == 503
+    assert "GEMINI_API_KEY" in off_resp.json()["detail"]
+
+    # 3. Mocked Gemini (transient 504 -> 200 retry) + mocked SAM 2.1 box-prompted segmenter
+    gemini_calls = {"count": 0}
+    sam2_calls: list[dict] = []
+
+    expected_bbox = (230, 175, 570, 485)
+    fake_mask = np.zeros((600, 800), dtype=bool)
+    cv2.circle(fake_mask_u8 := np.zeros((600, 800), dtype=np.uint8), (400, 330), 120, 1, -1)
+    cv2.circle(fake_mask_u8, (400, 330), 30, 0, -1)  # interior branch hole
+    fake_mask = fake_mask_u8 > 0
+    expected_area_px = int(fake_mask.sum())
+    expected_px_per_cm = 200.0
+    expected_area_cm2 = round(expected_area_px / (expected_px_per_cm**2), 4)
+
+    class _FakeGemini:
+        def analyze(self, bgr: np.ndarray) -> GeminiAnalysisResult:
+            gemini_calls["count"] += 1
+            if gemini_calls["count"] == 1:
+                raise RuntimeError("504 DEADLINE_EXCEEDED transient timeout")
+            return GeminiAnalysisResult(
+                model_name="gemini-4-carbon",
+                payload_bytes=89_088,
+                latency_ms=1380.5,
+                coral_bbox=expected_bbox,
+                coral_mask=None,
+                ruler_type="grid_slate",
+                ruler_px_per_cm=expected_px_per_cm,
+                conditions=["partially_bleached", "partial_mortality", "ignored_invalid_tag"],
+                needs_manual_review=False,
+                confidence=0.93,
+                notes="Crisp grid slate scale; pale tips on upper right branch.",
+            )
+
+    class _FakeSAM2:
+        def segment(
+            self,
+            bgr: np.ndarray,
+            exclude_mask: np.ndarray | None = None,
+            prompt_bbox: tuple[int, int, int, int] | None = None,
+            prompt_mask: np.ndarray | None = None,
+        ) -> SegmentationResult:
+            sam2_calls.append({"shape": bgr.shape, "prompt_bbox": prompt_bbox, "has_exclude": exclude_mask is not None})
+            return SegmentationResult(
+                model_name="sam21_tiny_mock",
+                mask=fake_mask,
+                bbox=prompt_bbox,
+                area_px=expected_area_px,
+                inference_ms=42.0,
+                device="cpu",
+            )
+
+    app.state.model_registry.get_gemini = lambda: _FakeGemini()
+    app.state.model_registry.get_sam2 = lambda: _FakeSAM2()
+
+    rescan_resp = client.post(f"/api/measurements/{mid}/gemini-rescan")
+    assert rescan_resp.status_code == 200, rescan_resp.text
+    assert gemini_calls["count"] == 2
+    assert len(sam2_calls) == 1
+    assert sam2_calls[0]["prompt_bbox"] == expected_bbox
+
+    body = rescan_resp.json()
+    assert body["seg_model"] == "gemini_sam2"
+    assert body["is_mask_edited"] is True
+    assert body["is_ruler_manual"] is False
+    assert body["ruler_type"] == "grid_slate"
+    assert math.isclose(body["px_per_cm"], expected_px_per_cm, rel_tol=1e-4)
+    assert math.isclose(body["ruler_confidence"], 0.93, rel_tol=1e-4)
+    assert body["area_px"] == expected_area_px
+    assert math.isclose(body["area_cm2"], expected_area_cm2, rel_tol=1e-4)
+    assert len(body["polygons"]["outer"]) == 1
+    assert len(body["polygons"]["holes"]) == 1
+    assert body["conditions"] == ["partially_bleached", "partial_mortality"]
+    assert body["gemini_result"] is not None
+    assert body["gemini_result"]["model_name"] == "gemini-4-carbon"
+    assert math.isclose(body["gemini_result"]["payload_kb"], 87.0, rel_tol=1e-3)
+    assert body["gemini_result"]["ruler_type"] == "grid_slate"
+    assert math.isclose(body["gemini_result"]["ruler_px_per_cm"], expected_px_per_cm, rel_tol=1e-4)
+    assert body["gemini_result"]["conditions"] == ["partially_bleached", "partial_mortality"]
+    assert body["gemini_result"]["confidence"] == 0.93
+
+    # Cached RGBA crop was invalidated by rescan and cleanly regenerates on next request
+    assert not rgba_cache.exists()
+    assert client.get(f"/api/measurements/{mid}/crop.png").status_code == 200
+    assert rgba_cache.is_file()
+
+    # Persisted on GET /api/measurements/{id} and mask PNG on disk matches
+    persisted = client.get(f"/api/measurements/{mid}").json()
+    assert persisted["seg_model"] == "gemini_sam2"
+    assert persisted["area_px"] == expected_area_px
+    assert math.isclose(persisted["area_cm2"], expected_area_cm2, rel_tol=1e-4)
+    assert persisted["conditions"] == ["partially_bleached", "partial_mortality"]
+    assert persisted["gemini_result"]["model_name"] == "gemini-4-carbon"
+    with get_db(settings.db_path) as conn:
+        mask_path = conn.execute("SELECT mask_path FROM measurements WHERE id = ?", (mid,)).fetchone()["mask_path"]
+    assert int(load_binary_mask(mask_path).sum()) == expected_area_px
+
+    # 4. Fallback path: SAM 2.1 unavailable + no ruler_px_per_cm + no conditions -> falls back to ISNet
+    # and preserves existing px_per_cm / ruler_type / conditions cleanly
+    fallback_mask_u8 = np.zeros((600, 800), dtype=np.uint8)
+    cv2.circle(fallback_mask_u8, (400, 330), 95, 1, -1)
+    fallback_mask = fallback_mask_u8 > 0
+    fallback_area_px = int(fallback_mask.sum())
+    isnet_calls = {"count": 0}
+
+    class _FakeGeminiNoScale:
+        def analyze(self, bgr: np.ndarray) -> GeminiAnalysisResult:
+            return GeminiAnalysisResult(
+                model_name="gemini-4-carbon",
+                payload_bytes=84_000,
+                latency_ms=980.0,
+                coral_bbox=None,
+                coral_mask=None,
+                ruler_type="none",
+                ruler_px_per_cm=None,
+                conditions=[],
+                needs_manual_review=True,
+                confidence=0.72,
+                notes="Ruler occluded by hand.",
+            )
+
+    class _FakeISNet:
+        def segment(self, bgr: np.ndarray, exclude_mask: np.ndarray | None = None) -> SegmentationResult:
+            isnet_calls["count"] += 1
+            return SegmentationResult(
+                model_name="rembg_isnet_mock",
+                mask=fallback_mask,
+                bbox=(305, 235, 495, 425),
+                area_px=fallback_area_px,
+                inference_ms=55.0,
+                device="cpu_onnx",
+            )
+
+    app.state.model_registry.get_gemini = lambda: _FakeGeminiNoScale()
+    app.state.model_registry.get_sam2 = lambda: (_ for _ in ()).throw(FileNotFoundError("sam2 missing"))
+    orig_get_segmenter = app.state.model_registry.get_segmenter
+    app.state.model_registry.get_segmenter = (
+        lambda seg_model="isnet": _FakeISNet() if seg_model == "isnet" else orig_get_segmenter(seg_model)
+    )
+
+    fb_resp = client.post(f"/api/measurements/{mid}/gemini-rescan")
+    assert fb_resp.status_code == 200, fb_resp.text
+    assert isnet_calls["count"] == 1
+    fb_body = fb_resp.json()
+    assert fb_body["seg_model"] == "gemini_sam2"
+    assert fb_body["area_px"] == fallback_area_px
+    # Preserved prior scale calibration & conditions since Gemini returned None / []
+    assert math.isclose(fb_body["px_per_cm"], expected_px_per_cm, rel_tol=1e-4)
+    assert fb_body["ruler_type"] == "grid_slate"
+    assert math.isclose(fb_body["area_cm2"], round(fallback_area_px / (expected_px_per_cm**2), 4), rel_tol=1e-4)
+    assert fb_body["conditions"] == ["partially_bleached", "partial_mortality"]
+    assert fb_body["gemini_result"]["needs_manual_review"] is True

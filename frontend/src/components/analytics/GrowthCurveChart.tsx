@@ -14,7 +14,6 @@ import {
 import type { NameType, ValueType } from "recharts/types/component/DefaultTooltipContent";
 import {
   AlertTriangle,
-  ArrowUpRight,
   Eye,
   GitBranch,
   LineChart as LineChartIcon,
@@ -23,7 +22,6 @@ import {
 } from "lucide-react";
 import type { AnalyticsAnomaly, AnalyticsSeries } from "../../lib/types";
 import { formatAreaCm2, formatDateFull, formatDateShort } from "../../lib/format";
-import { Badge } from "../ui/Badge";
 import { Card } from "../ui/Card";
 
 export interface GrowthCurveChartProps {
@@ -138,27 +136,6 @@ function formatAnomalyType(raw: string): string {
         .replace(/_/g, " ")
         .replace(/\b\w/g, (ch) => ch.toUpperCase());
   }
-}
-
-function formatAnomalyTypeCompact(raw: string): string {
-  switch (raw.toLowerCase()) {
-    case "calibration_dip":
-      return "Calibration Dip";
-    case "shrinkage_alert":
-      return "Shrinkage";
-    case "bleaching_spike":
-      return "Bleaching";
-    case "disease_spike":
-      return "Disease";
-    default:
-      return formatAnomalyType(raw);
-  }
-}
-
-function formatSignedDeltaPct(val: number): string {
-  if (val < 0) return `−${Math.abs(val).toFixed(1)}%`;
-  if (val > 0) return `+${val.toFixed(1)}%`;
-  return "0.0%";
 }
 
 function shortMonthFromIso(iso: string): string {
@@ -708,8 +685,8 @@ export function GrowthCurveChart({
 
   return (
     <Card padding="none" className="rounded-2xl p-3 flex flex-col gap-2 h-full">
-      {/* Single-Line Header Row: Title + Semantically Colored Anomaly Jump Pills */}
-      <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+      {/* Clean Single-Line Header Row */}
+      <div className="flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-1.5 shrink-0">
           <LineChartIcon
             className="h-4 w-4 text-[var(--color-accent-text)] shrink-0"
@@ -719,55 +696,6 @@ export function GrowthCurveChart({
             Longitudinal Growth (cm²)
           </h2>
         </div>
-
-        {anomalies.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {anomalies.slice(0, 2).map((anomaly) => {
-              const kind = getAnomalyKind(anomaly.type);
-              const isBioRisk = kind === "bio_risk" || anomaly.severity === "critical";
-              const isCalibrationDip = anomaly.type.toLowerCase() === "calibration_dip";
-              const deltaText = isCalibrationDip
-                ? `${formatSignedDeltaPct(anomaly.delta_pct)} vs trend`
-                : formatSignedDeltaPct(anomaly.delta_pct);
-
-              return (
-                <button
-                  key={`${anomaly.measurement_id}-${anomaly.date}-${anomaly.slot_code}`}
-                  type="button"
-                  onClick={() => onJumpToMeasurement(anomaly.measurement_id)}
-                  title={`${formatDateShort(anomaly.date)} · ${formatAnomalyType(anomaly.type)} (${deltaText}) · ${anomaly.slot_code} — ${anomaly.message}`}
-                  className={[
-                    "tap-clean inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold cursor-pointer whitespace-nowrap",
-                    "border transition-[background-color,border-color,transform] duration-150 ease-out active:scale-[0.96]",
-                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent-solid)]",
-                    isBioRisk
-                      ? "bg-rose-500/15 text-rose-200 border-rose-400/40 hover:border-rose-400"
-                      : "bg-amber-500/15 text-amber-200 border-amber-400/40 hover:border-amber-400",
-                  ].join(" ")}
-                >
-                  {isBioRisk ? (
-                    <TrendingDown className="h-3 w-3 shrink-0 text-rose-300" strokeWidth={1.75} />
-                  ) : (
-                    <AlertTriangle className="h-3 w-3 shrink-0 text-amber-300" strokeWidth={1.75} />
-                  )}
-                  <span className="tabular-nums">
-                    {formatDateShort(anomaly.date)} · {formatAnomalyTypeCompact(anomaly.type)} (
-                    {deltaText}) · {anomaly.slot_code}
-                  </span>
-                  <ArrowUpRight className="h-3 w-3 shrink-0" strokeWidth={1.75} />
-                </button>
-              );
-            })}
-            {anomalies.length > 2 && (
-              <Badge
-                tone="warning"
-                icon={<AlertTriangle className="h-3 w-3" strokeWidth={1.75} />}
-              >
-                +{anomalies.length - 2}
-              </Badge>
-            )}
-          </div>
-        )}
       </div>
 
       {/* Recharts Line Chart — True Elapsed-Time X-Axis Scale, Horizontal 12px Area Caption */}

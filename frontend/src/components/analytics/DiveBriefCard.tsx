@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Cpu,
   Loader2,
   RefreshCw,
   Sparkles,
@@ -19,7 +18,6 @@ import type {
   SurvivalMatrixItem,
 } from "../../lib/types";
 import { formatMs } from "../../lib/format";
-import { Badge, type BadgeTone } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 
@@ -33,18 +31,6 @@ export interface DiveBriefCardProps {
   anomalies: AnalyticsAnomaly[];
   onRefresh: () => void;
   onJumpToMeasurement: (measurementId: number) => void;
-}
-
-function formatEngineBadge(engine: string | undefined): string {
-  if (!engine) return "Distil Labs · Qwen3-4B (Offline)";
-  const lower = engine.toLowerCase();
-  if (lower.includes("fallback") || lower.includes("deterministic") || lower.includes("rule")) {
-    return "Distil Labs · Qwen3-4B (Offline Rules)";
-  }
-  if (lower.includes("ollama") || lower.includes("sorce-coral-triage") || lower.includes("qwen")) {
-    return "Distil Labs · Qwen3-4B (Offline)";
-  }
-  return engine;
 }
 
 /**
@@ -120,22 +106,6 @@ function priorityBadgeMeta(priority: string): {
   }
 }
 
-function alertLevelMeta(level: string | undefined): {
-  tone: BadgeTone;
-  label: string;
-  icon: typeof CheckCircle2;
-} {
-  switch ((level || "normal").toLowerCase()) {
-    case "critical":
-      return { tone: "danger", label: "Critical Alert", icon: AlertOctagon };
-    case "elevated":
-      return { tone: "warning", label: "Elevated Watch", icon: AlertTriangle };
-    case "normal":
-    default:
-      return { tone: "success", label: "Nominal", icon: CheckCircle2 };
-  }
-}
-
 function navigateToExportTab(): void {
   window.dispatchEvent(new CustomEvent("sorce:nav", { detail: "export" }));
   const navButtons = document.querySelectorAll<HTMLButtonElement>(
@@ -201,8 +171,6 @@ export function DiveBriefCard({
     return targets;
   }, [anomalies, survivalMatrix]);
 
-  const alertMeta = alertLevelMeta(brief?.alert_level);
-  const AlertIcon = alertMeta.icon;
   const flaggedCount = flaggedTargets.length;
 
   const meanVelocityStr =
@@ -211,10 +179,10 @@ export function DiveBriefCard({
       : null;
 
   return (
-    <Card padding="none" className="rounded-2xl p-2.5 flex flex-col justify-between gap-1.5 h-full">
-      <div className="space-y-1.5 min-w-0">
-        {/* Compact Header: Title + Secondary Refresh Button */}
-        <div className="flex flex-wrap items-center justify-between gap-1.5">
+    <Card padding="none" className="rounded-2xl p-3 flex flex-col justify-between gap-2 h-full">
+      <div className="space-y-2 min-w-0">
+        {/* Compact Header: Title + Subtle Local Latency + Secondary Refresh Button */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
             <Sparkles
               className="h-4 w-4 text-[var(--color-accent-text)] shrink-0"
@@ -225,47 +193,29 @@ export function DiveBriefCard({
             </h2>
           </div>
 
-          <Button
-            variant="secondary"
-            size="sm"
-            className="min-h-7 px-2.5 py-1 text-xs"
-            disabled={isRefreshing}
-            onClick={onRefresh}
-            leadingIcon={
-              isRefreshing ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
-              ) : (
-                <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
-              )
-            }
-          >
-            {isRefreshing ? "Refreshing…" : "Refresh"}
-          </Button>
-        </div>
-
-        {/* Engine Pill + Alert Status + Local Latency */}
-        <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge
-              tone="neutral"
-              icon={<Cpu className="h-3 w-3 text-[var(--color-accent-text)]" strokeWidth={1.5} />}
-            >
-              {formatEngineBadge(brief?.engine)}
-            </Badge>
+          <div className="flex items-center gap-2 shrink-0">
             {brief && (
-              <Badge
-                tone={alertMeta.tone}
-                icon={<AlertIcon className="h-3 w-3" strokeWidth={1.75} />}
-              >
-                {alertMeta.label}
-              </Badge>
+              <span className="text-xs text-[var(--color-text-muted)] tabular-nums whitespace-nowrap">
+                {formatMs(brief.latency_ms)} · Local
+              </span>
             )}
+            <Button
+              variant="secondary"
+              size="sm"
+              className="min-h-7 px-2.5 py-1 text-xs"
+              disabled={isRefreshing}
+              onClick={onRefresh}
+              leadingIcon={
+                isRefreshing ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
+                )
+              }
+            >
+              {isRefreshing ? "Refreshing…" : "Refresh"}
+            </Button>
           </div>
-          {brief && (
-            <span className="text-xs text-[var(--color-text-muted)] tabular-nums whitespace-nowrap">
-              {formatMs(brief.latency_ms)} · Local
-            </span>
-          )}
         </div>
 
         {/* Loading / Error / Brief Content */}
@@ -466,7 +416,7 @@ export function DiveBriefCard({
             onClick={navigateToExportTab}
             trailingIcon={<ArrowRight className="h-4 w-4" strokeWidth={1.75} />}
           >
-            Open CPCe Export
+            Open Export
           </Button>
         )}
       </div>

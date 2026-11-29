@@ -22,7 +22,7 @@ import {
   listNurserySlots,
   runAutoMatch,
 } from "../lib/api";
-import { formatDateShort, formatEngineName, formatMs } from "../lib/format";
+import { formatDateShort, formatMs } from "../lib/format";
 import {
   MatchCard,
   type LocalMatchResolution,
@@ -383,9 +383,6 @@ export function MatchReviewView({
                   ? `${formatDateShort(matchesQuery.data.dive_date)} Dive`
                   : "Offline Coral Re-ID"}
               </h1>
-              <span className="text-xs text-[var(--color-text-muted)] hidden md:inline whitespace-nowrap">
-                {formatEngineName(matchesQuery.data?.reid_engine)} · Hungarian 1:1
-              </span>
 
               {sessions.length > 0 && (
                 <Select
@@ -465,7 +462,7 @@ export function MatchReviewView({
               >
                 {confirmMutation.isPending
                   ? "Confirming & Retraining…"
-                  : "Confirm & Retrain (<3s CPU)"}
+                  : "Confirm & Retrain"}
               </Button>
             </div>
           </div>
@@ -654,24 +651,11 @@ export function MatchReviewView({
             </div>
           </div>
 
-          {/* Bottom Status Bar OUTSIDE scroll area — holds count, centered threshold legend, and interaction hint */}
+          {/* Bottom Status Bar OUTSIDE scroll area — holds count and interaction hint */}
           <div className="shrink-0 border-t border-white/10 bg-[var(--color-bg-surface)]/95">
             <div className="mx-auto max-w-[1560px] px-4 lg:px-6 py-2 flex items-center justify-between gap-3 text-xs text-[var(--color-text-secondary)]">
               <span className="tabular-nums whitespace-nowrap">
                 Showing {filteredProposals.length} photo{filteredProposals.length === 1 ? "" : "s"} · {resolvedCount} auto-matched · {counts.possibleNew} open-set
-              </span>
-
-              <span
-                aria-label="Confidence tier thresholds"
-                className="hidden lg:inline-flex items-center gap-1.5 text-xs tabular-nums text-[var(--color-text-muted)] whitespace-nowrap"
-              >
-                <span className="text-[var(--color-accent-text)] font-medium">✓ High ≥88%</span>
-                <span>·</span>
-                <span className="text-amber-300 font-medium">⚠ Check 70–87%</span>
-                <span>·</span>
-                <span className="text-rose-300 font-medium">⊘ Low 50–69%</span>
-                <span>·</span>
-                <span className="text-slate-300 font-medium">✦ Open-Set &lt;50%</span>
               </span>
 
               <span className="text-[var(--color-text-muted)] hidden sm:inline whitespace-nowrap">

@@ -5,8 +5,6 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
-  FileWarning,
-  Lock,
   OctagonAlert,
   Plus,
   RefreshCw,
@@ -188,64 +186,6 @@ export function MatchCard({
     computedGrowthPct != null &&
     (computedGrowthPct > 100 || (computedGrowthPct > 50 && scorePct < 70));
 
-  // Filename tag vs visual Re-ID mismatch check (e.g. "B1 2026.JPG" assigned to "E2")
-  const filenameHint = useMemo(() => {
-    const m = proposal.filename.match(/^([A-Z]\d+)\b/i);
-    return m ? m[1].toUpperCase() : null;
-  }, [proposal.filename]);
-
-  const assignedVisualCode =
-    resolution?.action === "match"
-      ? resolution.slotCode
-      : resolution?.action === "replant"
-        ? resolution.slotCode
-        : !isLowOpenSet && resolution?.action !== "new_coral"
-          ? proposal.suggested_slot_code
-          : null;
-
-  const hasFilenameMismatch = Boolean(
-    filenameHint &&
-      assignedVisualCode &&
-      filenameHint !== assignedVisualCode.toUpperCase()
-  );
-
-  const filenameHintSlot = useMemo(() => {
-    if (!filenameHint) return null;
-    return (
-      allSlots.find((s) => s.slot_code.toUpperCase() === filenameHint) || null
-    );
-  }, [filenameHint, allSlots]);
-
-  // Detect Hungarian 1:1 Lock: selected slot is NOT the highest-scoring raw candidate
-  const topRawCandidate = sortedCandidates[0] ?? null;
-  const hungarianLockInfo = useMemo(() => {
-    if (
-      !topRawCandidate ||
-      resolution?.action !== "match" ||
-      resolution.slotId === topRawCandidate.slot_id
-    ) {
-      return null;
-    }
-    const owner = slotOwnerMap.get(topRawCandidate.slot_id);
-    if (!owner || owner.measurementId === proposal.measurement_id) {
-      return null;
-    }
-    return {
-      topCandidate: topRawCandidate,
-      assignedSlotCode: resolution.slotCode,
-      assignedScore: activeCandidate?.score ?? proposal.confidence,
-      ownerFilename: owner.filename,
-      owner,
-    };
-  }, [
-    topRawCandidate,
-    resolution,
-    activeCandidate,
-    proposal.confidence,
-    proposal.measurement_id,
-    slotOwnerMap,
-  ]);
-
   const handleCandidateClick = (slotId: number, slotCode: string) => {
     setShowNewForm(false);
     setShowReplantForm(false);
@@ -266,7 +206,7 @@ export function MatchCard({
 
   return (
     <article className="surface-card-interactive rounded-2xl p-2.5 flex flex-col gap-1.5">
-      {/* Card Header: 3-tier Confidence Badge + Filename -> Assigned Coral Slot ID + Approve & Masked controls */}
+      {/* Card Header: 3-tier Confidence Badge + Filename -> Assigned Coral Slot ID + Approve */}
       <div className="flex items-center justify-between gap-2 flex-wrap pr-0.5">
         <div className="flex items-center gap-2 min-w-0 flex-wrap">
           {resolution?.action === "new_coral" ? (
@@ -308,18 +248,6 @@ export function MatchCard({
               {displayedSlotCode}
             </span>
           </div>
-
-          {hasFilenameMismatch && filenameHint && assignedVisualCode && (
-            <span
-              title={`Filename starts with ${filenameHint}, while visual Re-ID proposed ${assignedVisualCode}`}
-              className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 border border-rose-400/40 px-2 py-0.5 text-xs font-semibold text-rose-200 whitespace-nowrap"
-            >
-              <FileWarning className="h-3.5 w-3.5 shrink-0 text-rose-300" strokeWidth={1.75} />
-              <span>
-                Tag {filenameHint} ≠ Visual {assignedVisualCode}
-              </span>
-            </span>
-          )}
         </div>
 
         {/* Per-Card Explicit Approve Toggle (global Masked toggle lives in toolbar) */}
@@ -466,102 +394,6 @@ export function MatchCard({
           </span>
         </div>
       </div>
-
-      {/* Open-Set 1-line Hungarian Explanation Banner (>=7:1 contrast) */}
-      {isLowOpenSet && !hungarianLockInfo && !pendingConflict && (
-        <div className="rounded-lg bg-rose-950/55 border border-rose-500/45 px-2.5 py-1.5 flex items-center gap-1.5 text-xs text-rose-200">
-          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-300" strokeWidth={1.75} />
-          <span className="truncate">
-            Top gallery hits claimed 1:1 — best free match below τ = 0.50
-          </span>
-        </div>
-      )}
-
-      {/* Hungarian 1:1 Lock Plain-English Explanation Banner + Explicit Swap w/ {code} */}
-      {hungarianLockInfo && !pendingConflict && (
-        <div className="my-1 rounded-lg bg-amber-500/10 border border-amber-400/30 px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs text-amber-100">
-          <span className="inline-flex items-center gap-1.5 min-w-0 tabular-nums">
-            <Lock className="h-3.5 w-3.5 shrink-0 text-amber-300" strokeWidth={1.75} />
-            <span
-              className="truncate"
-              title={`${hungarianLockInfo.topCandidate.slot_code} matched to ${hungarianLockInfo.ownerFilename} (${formatPercent(hungarianLockInfo.topCandidate.score, 0)}) · next best: ${hungarianLockInfo.assignedSlotCode} (${formatPercent(hungarianLockInfo.assignedScore, 0)})`}
-            >
-              <strong className="text-amber-200">{hungarianLockInfo.topCandidate.slot_code}</strong>{" "}
-              matched to{" "}
-              <span className="font-medium text-[var(--color-text-primary)]">
-                {hungarianLockInfo.ownerFilename}
-              </span>{" "}
-              ({formatPercent(hungarianLockInfo.topCandidate.score, 0)}) · next best:{" "}
-              <strong className="text-amber-200">{hungarianLockInfo.assignedSlotCode}</strong> (
-              {formatPercent(hungarianLockInfo.assignedScore, 0)})
-            </span>
-          </span>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {hasFilenameMismatch && filenameHintSlot && (
-              <button
-                type="button"
-                onClick={() =>
-                  handleCandidateClick(filenameHintSlot.id, filenameHintSlot.slot_code)
-                }
-                className="tap-clean inline-flex items-center gap-1 rounded-md border border-amber-300/35 bg-amber-400/10 hover:bg-amber-400/20 px-2 py-0.5 text-xs font-semibold text-amber-100 whitespace-nowrap cursor-pointer transition-colors duration-150"
-              >
-                Use {filenameHintSlot.slot_code}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() =>
-                handleCandidateClick(
-                  hungarianLockInfo.topCandidate.slot_id,
-                  hungarianLockInfo.topCandidate.slot_code
-                )
-              }
-              className="tap-clean inline-flex items-center gap-1 rounded-md bg-white/[0.06] border border-white/15 px-2 py-0.5 text-xs font-semibold text-[var(--color-text-primary)] hover:bg-white/[0.12] whitespace-nowrap cursor-pointer transition-colors duration-150"
-            >
-              <ArrowLeftRight className="h-3 w-3" strokeWidth={1.75} />
-              <span>Swap w/ {hungarianLockInfo.topCandidate.slot_code}</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Uniform Rhythm Strip on Conflict-Free High/Unique Matches so High & Check cards share crisp balanced height */}
-      {!isLowOpenSet &&
-        !hungarianLockInfo &&
-        !pendingConflict &&
-        !(hasFilenameMismatch && filenameHintSlot) && (
-          <div className="my-1 rounded-lg bg-white/[0.025] border border-white/[0.07] px-2.5 py-1.5 flex items-center gap-1.5 text-xs text-[var(--color-text-muted)]">
-            <CheckCircle2
-              className="h-3.5 w-3.5 shrink-0 text-emerald-400/80"
-              strokeWidth={1.75}
-            />
-            <span className="truncate">
-              1:1 Unique Match · Verified topology
-            </span>
-          </div>
-        )}
-
-      {/* Standalone 1-Click Filename Override Strip when Tag Mismatches without 1:1 Lock */}
-      {hasFilenameMismatch && !hungarianLockInfo && !pendingConflict && filenameHintSlot && (
-        <div className="my-0.5 rounded-lg bg-rose-950/45 border border-rose-400/35 px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs text-rose-200">
-          <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
-            <FileWarning className="h-3.5 w-3.5 shrink-0 text-rose-300" strokeWidth={1.75} />
-            <span className="truncate">
-              Filename tag <strong>{filenameHintSlot.slot_code}</strong> differs from visual pick{" "}
-              <strong>{assignedVisualCode}</strong>
-            </span>
-          </span>
-          <button
-            type="button"
-            onClick={() =>
-              handleCandidateClick(filenameHintSlot.id, filenameHintSlot.slot_code)
-            }
-            className="tap-clean rounded-md bg-rose-500/20 border border-rose-400/45 px-2 py-0.5 text-xs font-semibold text-rose-100 hover:bg-rose-500/30 whitespace-nowrap shrink-0 cursor-pointer transition-colors duration-150"
-          >
-            Use {filenameHintSlot.slot_code}
-          </button>
-        </div>
-      )}
 
       {/* Inline 1:1 Conflict Swap Prompt */}
       {pendingConflict && (

@@ -12,7 +12,6 @@ import {
   FileText,
   Info,
   Loader2,
-  ShieldCheck,
   Sparkles,
   Table2,
   TrendingDown,
@@ -388,7 +387,7 @@ export function ExportView({ nurseryId, onSelectNursery, onJumpToReview }: Expor
       pushToast(
         "success",
         "SORCE demo nursery loaded",
-        `${res.measurements_seeded} measurements ready for CPCe Excel & CSV export.`
+        `${res.measurements_seeded} measurements ready for Excel & CSV export.`
       );
     },
     onError: (err) => {
@@ -575,7 +574,7 @@ export function ExportView({ nurseryId, onSelectNursery, onJumpToReview }: Expor
 
       pushToast(
         "success",
-        format === "xlsx" ? "CPCe Excel workbook exported" : "Longitudinal CSV exported",
+        format === "xlsx" ? "Excel workbook exported" : "CSV exported",
         `Saved ${filename} (${(blob.size / 1024).toFixed(1)} KB) offline.`
       );
     } catch (err) {
@@ -762,7 +761,7 @@ export function ExportView({ nurseryId, onSelectNursery, onJumpToReview }: Expor
                 )
               }
             >
-              {downloadingFormat === "csv" ? "Exporting CSV…" : "Download Longitudinal CSV"}
+              {downloadingFormat === "csv" ? "Exporting CSV…" : "Download CSV"}
             </Button>
 
             <Button
@@ -772,8 +771,8 @@ export function ExportView({ nurseryId, onSelectNursery, onJumpToReview }: Expor
               onClick={() => void handleDownload("xlsx")}
               title={
                 unverifiedPendingCount > 0
-                  ? `Export CPCe .xlsx (${unverifiedPendingCount} latest measurements still pending biologist review)`
-                  : "Download SORCE legacy-compatible CPCe Excel workbook"
+                  ? `Download .xlsx (${unverifiedPendingCount} latest measurements still pending biologist review)`
+                  : "Download Excel workbook (.xlsx)"
               }
               leadingIcon={
                 downloadingFormat === "xlsx" ? (
@@ -783,7 +782,7 @@ export function ExportView({ nurseryId, onSelectNursery, onJumpToReview }: Expor
                 )
               }
             >
-              {downloadingFormat === "xlsx" ? "Generating Workbook…" : "Download CPCe .xlsx"}
+              {downloadingFormat === "xlsx" ? "Generating Workbook…" : "Download .xlsx"}
             </Button>
           </div>
         </div>
@@ -800,8 +799,8 @@ export function ExportView({ nurseryId, onSelectNursery, onJumpToReview }: Expor
               No measurements ready for export
             </h1>
             <p className="text-sm text-[var(--color-text-secondary)] max-w-md mx-auto leading-relaxed">
-              Load the real SORCE demo dataset to preview the legacy-compatible CPCe Excel matrix
-              and tidy CSV export, or import a dive session from the{" "}
+              Load the real SORCE demo dataset to preview the growth matrix workbook and CSV export,
+              or import a dive session from the{" "}
               <strong className="text-[var(--color-text-primary)]">Import</strong> tab.
             </p>
           </div>
@@ -835,7 +834,7 @@ export function ExportView({ nurseryId, onSelectNursery, onJumpToReview }: Expor
                   strokeWidth={1.5}
                 />
                 <h1 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-[var(--color-text-primary)] truncate">
-                  Live Preview — CPCe Result Growth Rate.xlsx
+                  Live Preview — Growth Rate.xlsx
                 </h1>
                 {currentSheet.totalRows > 0 && (
                   <Badge tone="neutral" icon={<Table2 className="h-3 w-3" strokeWidth={1.5} />}>
@@ -876,13 +875,6 @@ export function ExportView({ nurseryId, onSelectNursery, onJumpToReview }: Expor
                   </span>
                 </span>
               </div>
-
-              <Badge
-                tone="success"
-                icon={<ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} />}
-              >
-                Offline Local Preview
-              </Badge>
             </div>
 
             {/* 3 Workbook Sheet Tabs inside Recessed Pill Bar + Subtle Inline Readiness Badge */}
@@ -1536,8 +1528,8 @@ export function ExportView({ nurseryId, onSelectNursery, onJumpToReview }: Expor
                   </strong>{" "}
                   workbook {activeSheetCount === 1 ? "sheet" : "sheets"} (
                   {includeHealthAudit
-                    ? "CPCe Matrix, Health & Audit, Growth Summary"
-                    : "CPCe Matrix only"}
+                    ? "Growth Matrix, Health & Audit, Growth Summary"
+                    : "Growth Matrix only"}
                   )
                 </span>
                 {excludeDuplicates && skippedDuplicatesCount !== null && (
@@ -1563,17 +1555,6 @@ export function ExportView({ nurseryId, onSelectNursery, onJumpToReview }: Expor
           )}
         </Card>
       )}
-
-      {/* Footer Compatibility Note */}
-      <footer className="flex items-center justify-center gap-2 pt-0.5 pb-1 text-xs text-[var(--color-text-muted)] text-center">
-        <ShieldCheck
-          className="h-3.5 w-3.5 text-[var(--color-text-muted)] shrink-0"
-          strokeWidth={1.5}
-        />
-        <span>
-          100% compatible with SORCE legacy CPCe Excel format · Round-trip verified offline
-        </span>
-      </footer>
 
       <ToastStack items={toasts} onDismiss={dismissToast} />
     </main>

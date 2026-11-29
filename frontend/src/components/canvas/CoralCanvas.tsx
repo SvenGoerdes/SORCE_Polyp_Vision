@@ -549,15 +549,13 @@ export function CoralCanvas({
   const rulerPixelDist =
     rulerP1 && rulerP2 ? Math.hypot(rulerP2[0] - rulerP1[0], rulerP2[1] - rulerP1[1]) : 0;
 
-  // Polygon vertex & hole QA metrics for the Compare Previous Ruler & Mask QA card
+  // Polygon vertex QA metric for the telemetry strip beneath the canvas
   const maskQaStats = useMemo(() => {
     const outer = measurement.polygons?.outer ?? [];
-    const holes = measurement.polygons?.holes ?? [];
     let outerPts = 0;
     for (const ring of outer) outerPts += ring.length;
     return {
       outerPts,
-      holeCount: holes.length,
     };
   }, [measurement.polygons]);
 
@@ -734,8 +732,8 @@ export function CoralCanvas({
           )}
         </div>
 
-        {/* Current Mask QA Telemetry Strip — anchored directly beneath the active coral canvas */}
-        <div className="shrink-0 h-7 border-t border-white/10 bg-[#07111F]/90 px-3 flex items-center justify-between gap-3 text-[11px] tabular-nums text-slate-300 overflow-hidden">
+        {/* Current Scale & Contour Telemetry Strip — anchored directly beneath the active coral canvas */}
+        <div className="shrink-0 h-7 border-t border-white/10 bg-[#07111F]/90 px-3 flex items-center gap-3 text-[11px] tabular-nums text-slate-300 overflow-hidden">
           <div className="flex items-center gap-3 min-w-0 truncate">
             <span className="whitespace-nowrap">
               <span className="text-slate-400">Scale Bar:</span>{" "}
@@ -756,19 +754,7 @@ export function CoralCanvas({
                 Smooth {maskQaStats.outerPts} pts
               </strong>
             </span>
-            <span aria-hidden="true" className="text-white/20">·</span>
-            <span className="whitespace-nowrap">
-              <span className="text-slate-400">Branch Holes:</span>{" "}
-              <strong className="font-medium text-slate-200">
-                {maskQaStats.holeCount > 0
-                  ? `${maskQaStats.holeCount} excluded`
-                  : "Preserved (evenodd)"}
-              </strong>
-            </span>
           </div>
-          <span className="hidden xl:inline text-[10px] uppercase tracking-wider font-semibold text-slate-400 shrink-0">
-            Mask QA
-          </span>
         </div>
 
         {/* Compact h-9 Interaction & Explicit Mouse Pointer + Non-Color-Only Shape+Text Legend Bar */}

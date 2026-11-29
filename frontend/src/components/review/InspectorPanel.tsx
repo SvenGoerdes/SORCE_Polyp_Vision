@@ -1,12 +1,9 @@
-import { useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
   Bot,
   CheckCircle2,
-  Cloud,
   Flag,
-  Ruler,
   XCircle,
 } from "lucide-react";
 import type {
@@ -17,7 +14,6 @@ import type {
 import {
   confidenceTier,
   formatPercent,
-  formatSegModelBadge,
   rulerTypeLabel,
 } from "../../lib/format";
 import { Badge } from "../ui/Badge";
@@ -25,7 +21,6 @@ import { Button } from "../ui/Button";
 import { Select } from "../ui/Select";
 import { HealthChips } from "./HealthChips";
 import { TriageCard } from "./TriageCard";
-import { GeminiAssistCard } from "./GeminiAssistCard";
 
 export interface InspectorPanelProps {
   measurement: MeasurementDetail;
@@ -36,14 +31,10 @@ export interface InspectorPanelProps {
   onNotesChange: (next: string) => void;
   onSlotChange: (slotId: number) => void;
   reidConfidence?: number | null;
-  samPointCount?: number;
   onActivateRulerTool?: () => void;
   onRunTriage: () => void;
   isTriageRunning: boolean;
   triageError: string | null;
-  onRunGemini: () => void;
-  isGeminiRunning: boolean;
-  geminiOfflineNotice: string | null;
   onAcceptAndNext: () => void;
   onNextCoral: () => void;
   onFlag: () => void;
@@ -60,22 +51,16 @@ export function InspectorPanel({
   onNotesChange,
   onSlotChange,
   reidConfidence = null,
-  samPointCount = 0,
   onActivateRulerTool,
   onRunTriage,
   isTriageRunning,
   triageError,
-  onRunGemini,
-  isGeminiRunning,
-  geminiOfflineNotice,
   onAcceptAndNext,
   onNextCoral,
   onFlag,
   onExclude,
   isSaving,
 }: InspectorPanelProps) {
-  const [assistTab, setAssistTab] = useState<"triage" | "gemini">("triage");
-
   const areaDisplay =
     measurement.area_cm2 != null ? measurement.area_cm2.toFixed(2) : "—";
 
@@ -90,15 +75,6 @@ export function InspectorPanel({
     measurement.ruler_confidence != null
       ? measurement.area_cm2 * (1 - measurement.ruler_confidence) * 0.14
       : null;
-
-  const isSamActive = samPointCount > 0;
-  const isSamRefined =
-    isSamActive || measurement.is_mask_edited || measurement.seg_model === "sam2";
-  const maskProvenanceLabel = isSamActive
-    ? `SAM 2.1 Refined (${samPointCount} pt)`
-    : isSamRefined
-      ? "SAM 2.1 Refined"
-      : formatSegModelBadge(measurement.seg_model, false);
 
   const filenameHint = measurement.filename.match(/^([A-Z]\d+)\b/i)?.[1]?.toUpperCase() ?? null;
   const hasFilenameMismatch = Boolean(
@@ -194,47 +170,30 @@ export function InspectorPanel({
             )}
           </div>
 
-          {/* Line 1: Clean scale & ruler type (zero dangling middot!) */}
-          <div className="mt-1.5 flex items-center justify-center gap-1.5 text-[13px] text-[var(--color-text-secondary)] tabular-nums">
-            <Ruler className="h-3.5 w-3.5 text-[var(--color-text-muted)] shrink-0" strokeWidth={1.5} />
-            <span>
-              {measurement.px_per_cm != null
-                ? `${measurement.px_per_cm.toFixed(1)} px/cm`
-                : "No scale"}
-            </span>
-            <span aria-hidden="true">·</span>
+          {/* Line 1: Clean ruler type label */}
+          <div className="mt-1.5 flex items-center justify-center text-[13px] text-[var(--color-text-secondary)]">
             <span>{rulerTypeLabel(measurement.ruler_type)}</span>
           </div>
 
-          {/* Line 2: Ruler confidence tier pill + Dynamic Mask Provenance */}
-          <div className="mt-1 flex items-center justify-center gap-1.5 text-xs text-[var(--color-text-muted)] tabular-nums flex-nowrap whitespace-nowrap">
-            {measurement.ruler_confidence != null && !measurement.is_ruler_manual && (() => {
-              const tier = confidenceTier(measurement.ruler_confidence);
-              return (
-                <>
+          {/* Line 2: Ruler confidence tier badge (or Manual Scale badge) */}
+          {((measurement.ruler_confidence != null && !measurement.is_ruler_manual) ||
+            measurement.is_ruler_manual) && (
+            <div className="mt-1 flex items-center justify-center gap-1.5 text-xs tabular-nums flex-nowrap whitespace-nowrap">
+              {measurement.ruler_confidence != null && !measurement.is_ruler_manual && (() => {
+                const tier = confidenceTier(measurement.ruler_confidence);
+                return (
                   <Badge tone={tier.tone} className="px-2 py-0.5 text-[11px] shrink-0">
                     Ruler {formatPercent(measurement.ruler_confidence, 0)} · {tier.label}
                   </Badge>
-                  <span aria-hidden="true">·</span>
-                </>
-              );
-            })()}
-            <span
-              className={
-                isSamRefined
-                  ? "text-xs font-medium text-[var(--color-accent-text)]"
-                  : "text-xs text-[var(--color-text-secondary)]"
-              }
-            >
-              {maskProvenanceLabel}
-            </span>
-            {measurement.is_ruler_manual && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="text-[var(--color-accent-text)] font-medium">Manual Scale</span>
-              </>
-            )}
-          </div>
+                );
+              })()}
+              {measurement.is_ruler_manual && (
+                <Badge tone="accent" className="px-2 py-0.5 text-[11px] shrink-0">
+                  Manual Scale
+                </Badge>
+              )}
+            </div>
+          )}
 
           {/* Compact Scientific Ruler Confidence Warning + 1-Click Recalibrate */}
           {showMediumRulerWarning && (
@@ -263,71 +222,29 @@ export function InspectorPanel({
           disabled={isSaving}
         />
 
-        {/* Combined 2-Tab AI Assist Card: Offline Qwen3-4B | Gemini ~87 KB */}
+        {/* Offline Qwen3-4B Triage Card */}
         <section className="rounded-xl bg-[var(--color-bg-elevated)]/65 border border-[var(--color-border-subtle)] p-2 space-y-2">
-          <div
-            role="tablist"
-            aria-label="Measurement decision assistance"
-            className="grid grid-cols-2 gap-1 rounded-lg bg-[var(--color-bg-page)] p-0.5 border border-[var(--color-border-subtle)]"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={assistTab === "triage"}
-              onClick={() => setAssistTab("triage")}
-              className={[
-                "tap-clean inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-[background-color,color] duration-150",
-                assistTab === "triage"
-                  ? "bg-[var(--color-bg-hover)] text-[var(--color-accent-text)] shadow-[0_0_0_1px_oklch(1_0_0/0.08)]"
-                  : "text-slate-300 hover:text-white",
-              ].join(" ")}
-            >
-              <Bot className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-              <span>Offline Qwen3-4B</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={assistTab === "gemini"}
-              onClick={() => setAssistTab("gemini")}
-              className={[
-                "tap-clean inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-[background-color,color] duration-150",
-                assistTab === "gemini"
-                  ? "bg-[var(--color-bg-hover)] text-[var(--color-accent-text)] shadow-[0_0_0_1px_oklch(1_0_0/0.08)]"
-                  : "text-slate-300 hover:text-white",
-              ].join(" ")}
-            >
-              <Cloud className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-              <span>Gemini ~87 KB</span>
-            </button>
+          <div className="flex items-center gap-1.5 px-0.5">
+            <Bot
+              className="h-3.5 w-3.5 text-[var(--color-accent-text)] shrink-0"
+              strokeWidth={1.75}
+            />
+            <h3 className="text-xs font-semibold tracking-[-0.01em] text-[var(--color-text-primary)]">
+              Offline Qwen3-4B Triage
+            </h3>
           </div>
 
-          {assistTab === "triage" ? (
-            <TriageCard
-              embedded
-              notes={notes}
-              onNotesChange={onNotesChange}
-              selectedConditions={conditions}
-              triageResult={measurement.triage_result}
-              onRunTriage={onRunTriage}
-              onApplySuggestedTags={(tags) => onConditionsChange(tags)}
-              isRunning={isTriageRunning}
-              errorMessage={triageError}
-            />
-          ) : (
-            <GeminiAssistCard
-              embedded
-              geminiResult={measurement.gemini_result}
-              onRunGemini={onRunGemini}
-              onApplyTags={(tags) => {
-                const merged = Array.from(new Set([...conditions, ...tags]));
-                onConditionsChange(merged);
-              }}
-              isRunning={isGeminiRunning}
-              offlineNotice={geminiOfflineNotice}
-            />
-          )}
+          <TriageCard
+            embedded
+            notes={notes}
+            onNotesChange={onNotesChange}
+            selectedConditions={conditions}
+            triageResult={measurement.triage_result}
+            onRunTriage={onRunTriage}
+            onApplySuggestedTags={(tags) => onConditionsChange(tags)}
+            isRunning={isTriageRunning}
+            errorMessage={triageError}
+          />
         </section>
       </div>
 

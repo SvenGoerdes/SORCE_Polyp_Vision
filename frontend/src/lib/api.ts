@@ -463,6 +463,17 @@ export function runGeminiAssist(id: number): Promise<GeminiAssistResult> {
   });
 }
 
+export function rescanMeasurementWithGemini(
+  measurementId: number
+): Promise<MeasurementDetail> {
+  return apiFetch<MeasurementDetail>(
+    `/api/measurements/${measurementId}/gemini-rescan`,
+    {
+      method: "POST",
+    }
+  );
+}
+
 /* ---------------- Analytics (chDB) & Exports (shared with @frontend-analytics) ---------------- */
 
 export function getAnalyticsOverview(params?: {

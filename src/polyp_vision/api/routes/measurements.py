@@ -1002,3 +1002,272 @@ def gemini_assist_measurement(
         )
 
     return GeminiAssistResponse(**payload)
+
+
+def _sanitize_coral_bbox(
+    bbox: Any,
+    img_w: int,
+    img_h: int,
+) -> tuple[int, int, int, int] | None:
+    """Validate and clamp a Gemini full-res (x1, y1, x2, y2) bounding box to image bounds."""
+    if bbox is None or not isinstance(bbox, (tuple, list)) or len(bbox) != 4:
+        return None
+    try:
+        x1, y1, x2, y2 = (int(round(float(v))) for v in bbox)
+    except (TypeError, ValueError):
+        return None
+    x1 = max(0, min(img_w - 1, x1))
+    y1 = max(0, min(img_h - 1, y1))
+    x2 = max(0, min(img_w, x2))
+    y2 = max(0, min(img_h, y2))
+    if (x2 - x1) < 4 or (y2 - y1) < 4:
+        return None
+    return (x1, y1, x2, y2)
+
+
+@router.post("/measurements/{measurement_id}/gemini-rescan", response_model=MeasurementDetail)
+def gemini_rescan_measurement(
+    measurement_id: int,
+    request: Request,
+) -> MeasurementDetail:
+    """Re-scan coral mask (Gemini bbox -> SAM 2.1 Tiny), scale calibration, and health conditions."""
+    settings = _get_settings(request)
+    registry = _get_registry(request)
+    settings.ensure_dirs()
+
+    with get_db(settings.db_path) as conn:
+        row = _fetch_measurement_row(conn, measurement_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail=f"Measurement {measurement_id} not found.")
+
+    source_path = Path(row["source_path"])
+    if not source_path.is_file():
+        raise HTTPException(status_code=404, detail="Source photo file not found on disk.")
+
+    try:
+        gemini = registry.get_gemini()
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Gemini Cloud Assist is unavailable in offline mode: GEMINI_API_KEY is not configured. "
+                "Add GEMINI_API_KEY to .env to enable opt-in cloud assist, or continue using local offline tools."
+            ),
+        ) from exc
+
+    bgr = load_image_bgr(source_path)
+    img_h, img_w = bgr.shape[:2]
+
+    # Retry once on transient 504 / timeout / 503 errors (matching /gemini-assist)
+    last_exc: Exception | None = None
+    g_res = None
+    for attempt in range(2):
+        try:
+            g_res = gemini.analyze(bgr)
+            break
+        except Exception as exc:
+            last_exc = exc
+            msg = str(exc).lower()
+            is_transient = any(tok in msg for tok in ("504", "timeout", "deadline", "503", "temporar"))
+            if attempt == 0 and is_transient:
+                logger.warning(
+                    "Transient Gemini error on measurement %d rescan (attempt 1): %s — retrying",
+                    measurement_id,
+                    exc,
+                )
+                time.sleep(0.4)
+                continue
+            break
+
+    if g_res is None:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                f"Gemini Cloud Assist failed or unreachable ({last_exc}). "
+                "Verify internet connectivity and GEMINI_API_KEY, or continue offline."
+            ),
+        ) from last_exc
+
+    ruler_mask: np.ndarray | None = None
+    if row["ruler_mask_path"] and Path(row["ruler_mask_path"]).is_file():
+        ruler_mask = load_binary_mask(row["ruler_mask_path"])
+
+    # Re-segment coral using Gemini coral_bbox with SAM 2.1 Tiny, falling back cleanly to ISNet
+    valid_bbox = _sanitize_coral_bbox(getattr(g_res, "coral_bbox", None), img_w=img_w, img_h=img_h)
+    new_mask: np.ndarray | None = None
+    seg_source = "sam2_bbox"
+
+    if valid_bbox is not None:
+        try:
+            sam2 = registry.get_sam2()
+            seg_res = sam2.segment(
+                bgr=bgr,
+                exclude_mask=ruler_mask,
+                prompt_bbox=valid_bbox,
+            )
+            if seg_res is not None and seg_res.mask is not None:
+                cand = np.asarray(seg_res.mask, dtype=bool)
+                if cand.shape == (img_h, img_w) and int(cand.sum()) > 0:
+                    new_mask = cand
+        except Exception as exc:
+            logger.warning(
+                "SAM 2.1 box-prompted rescan failed for measurement %d (%s); falling back to ISNet",
+                measurement_id,
+                exc,
+            )
+
+    if new_mask is None:
+        seg_source = "isnet_fallback"
+        try:
+            get_isnet_fn = getattr(registry, "get_isnet", None)
+            isnet = get_isnet_fn() if callable(get_isnet_fn) else registry.get_segmenter("isnet")
+            seg_res = isnet.segment(bgr, exclude_mask=ruler_mask)
+            if seg_res is not None and seg_res.mask is not None:
+                cand = np.asarray(seg_res.mask, dtype=bool)
+                if cand.shape == (img_h, img_w) and int(cand.sum()) > 0:
+                    new_mask = cand
+        except Exception as exc:
+            logger.warning(
+                "ISNet fallback rescan failed for measurement %d (%s); falling back to OpenCV/existing mask",
+                measurement_id,
+                exc,
+            )
+
+    if new_mask is None:
+        seg_source = "opencv_fallback"
+        try:
+            cv_seg = registry.get_segmenter("opencv")
+            seg_res = cv_seg.segment(bgr, exclude_mask=ruler_mask)
+            if seg_res is not None and seg_res.mask is not None:
+                cand = np.asarray(seg_res.mask, dtype=bool)
+                if cand.shape == (img_h, img_w) and int(cand.sum()) > 0:
+                    new_mask = cand
+        except Exception as exc:
+            logger.warning("OpenCV fallback rescan failed for measurement %d: %s", measurement_id, exc)
+
+    if new_mask is None:
+        seg_source = "existing_mask"
+        existing_mask_path = Path(row["mask_path"]) if row["mask_path"] else None
+        if existing_mask_path is not None and existing_mask_path.is_file():
+            new_mask = load_binary_mask(existing_mask_path)
+        else:
+            new_mask = np.zeros((img_h, img_w), dtype=bool)
+
+    mask_out = (
+        Path(row["mask_path"])
+        if row["mask_path"]
+        else (settings.masks_dir / f"{measurement_id}_mask.png")
+    )
+    crop_out = (
+        Path(row["crop_path"])
+        if row["crop_path"]
+        else (settings.crops_dir / f"{measurement_id}_crop.jpg")
+    )
+    save_binary_mask(new_mask, mask_out)
+    save_masked_crop(bgr, new_mask, crop_out, size=384)
+
+    # Invalidate cached UI RGBA/navy crops so /crop.png & /crop.jpg refresh cleanly
+    cached_candidates = {
+        settings.crops_dir / f"{measurement_id}_crop_rgba.png",
+        settings.crops_dir / f"{measurement_id}_crop_navy.jpg",
+        *settings.crops_dir.glob(f"{measurement_id}_*_crop_rgba.png"),
+    }
+    for cached_crop in cached_candidates:
+        try:
+            if cached_crop.is_file():
+                cached_crop.unlink()
+        except OSError:
+            pass
+
+    polygons = mask_to_polygons(new_mask)
+    area_px = int(new_mask.sum())
+
+    if g_res.ruler_px_per_cm is not None and float(g_res.ruler_px_per_cm) > 10.0:
+        px_per_cm: float | None = float(g_res.ruler_px_per_cm)
+        g_ruler_type = str(g_res.ruler_type).strip() if g_res.ruler_type else ""
+        if g_ruler_type in ("", "none", "unknown"):
+            ruler_type = str(row["ruler_type"] or "gemini_fallback")
+        else:
+            ruler_type = g_ruler_type
+        ruler_confidence = float(g_res.confidence) if g_res.confidence else 0.9
+        is_ruler_manual = 0
+    else:
+        px_per_cm = (
+            float(row["px_per_cm"])
+            if (row["px_per_cm"] is not None and float(row["px_per_cm"]) > 0)
+            else None
+        )
+        ruler_type = str(row["ruler_type"])
+        ruler_confidence = float(row["ruler_confidence"])
+        is_ruler_manual = int(row["is_ruler_manual"])
+
+    area_cm2 = (
+        round(area_px / (px_per_cm**2), 4)
+        if (px_per_cm is not None and px_per_cm > 0)
+        else None
+    )
+
+    valid_conditions = list(
+        dict.fromkeys(c for c in list(g_res.conditions or []) if c in _ALLOWED_CONDITIONS)
+    )
+    conditions_json = (
+        json.dumps(valid_conditions)
+        if valid_conditions
+        else str(row["conditions_json"] or "[]")
+    )
+
+    payload = {
+        "model_name": str(g_res.model_name),
+        "payload_kb": round(float(g_res.payload_bytes) / 1024.0, 2),
+        "latency_ms": round(float(g_res.latency_ms), 1),
+        "ruler_type": str(g_res.ruler_type),
+        "ruler_px_per_cm": round(float(g_res.ruler_px_per_cm), 4)
+        if g_res.ruler_px_per_cm is not None
+        else None,
+        "conditions": valid_conditions,
+        "needs_manual_review": bool(g_res.needs_manual_review),
+        "confidence": round(float(g_res.confidence), 4),
+        "notes": str(g_res.notes or ""),
+    }
+
+    logger.info(
+        "Gemini rescan completed for measurement %d: model=%s seg=%s payload_bytes=%d latency_ms=%.1f area_px=%d px_per_cm=%s",
+        measurement_id,
+        g_res.model_name,
+        seg_source,
+        g_res.payload_bytes,
+        g_res.latency_ms,
+        area_px,
+        f"{px_per_cm:.2f}" if px_per_cm is not None else "None",
+    )
+
+    with get_db(settings.db_path) as conn:
+        conn.execute(
+            """
+            UPDATE measurements
+            SET mask_path = ?, crop_path = ?, polygons_json = ?,
+                area_px = ?, area_cm2 = ?,
+                px_per_cm = ?, ruler_type = ?, ruler_confidence = ?, is_ruler_manual = ?,
+                conditions_json = ?, gemini_json = ?,
+                seg_model = 'gemini_sam2', is_mask_edited = 1, updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                str(mask_out),
+                str(crop_out),
+                json.dumps(polygons),
+                area_px,
+                area_cm2,
+                px_per_cm,
+                ruler_type,
+                ruler_confidence,
+                is_ruler_manual,
+                conditions_json,
+                json.dumps(payload),
+                utc_now_iso(),
+                measurement_id,
+            ),
+        )
+        updated = _fetch_measurement_row(conn, measurement_id)
+        assert updated is not None
+        return _row_to_detail(conn, updated)

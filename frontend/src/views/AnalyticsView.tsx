@@ -242,23 +242,6 @@ export function AnalyticsView({
     };
   }, [overview?.kpis.health_alerts, overview?.anomalies]);
 
-  const bioAnomalies = useMemo(() => {
-    return (overview?.anomalies ?? []).filter((a) => {
-      const t = a.type.toLowerCase();
-      return (
-        t === "shrinkage_alert" ||
-        t === "bio_shrinkage" ||
-        t === "bleaching_spike" ||
-        t === "disease_spike"
-      );
-    });
-  }, [overview?.anomalies]);
-
-  const bioAnomalyCount = bioAnomalies.length;
-  const bioAnomalySlotList = useMemo(() => {
-    return Array.from(new Set(bioAnomalies.map((a) => a.slot_code))).slice(0, 2).join(", ");
-  }, [bioAnomalies]);
-
   const isChdbEngine = useMemo(() => {
     const eng = (overview?.engine ?? "").toLowerCase();
     return eng.includes("chdb") || eng.includes("clickhouse");
@@ -365,7 +348,7 @@ export function AnalyticsView({
             </div>
           </div>
 
-          {/* ClickHouse chDB / SQLite Neutral-Teal Tech Engine Badge (NOT warning amber) */}
+          {/* ClickHouse chDB / SQLite Neutral-Teal Tech Engine Badge */}
           <Badge
             tone="neutral"
             icon={
@@ -379,9 +362,7 @@ export function AnalyticsView({
               />
             }
           >
-            {isChdbEngine
-              ? "ClickHouse chDB · Embedded Offline SQL"
-              : "SQLite Fallback · Embedded Offline SQL"}
+            {isChdbEngine ? "ClickHouse chDB" : "SQLite Fallback"}
           </Badge>
         </div>
       </Card>
@@ -485,51 +466,19 @@ export function AnalyticsView({
               ) : (
                 <div className="text-2xl font-bold leading-tight tracking-[-0.02em] text-[var(--color-text-primary)] tabular-nums">
                   {(kpis?.survival_pct ?? 0).toFixed(1)}%
-                  {bioAnomalyCount > 0 && (
-                    <sup
-                      className="text-amber-300 text-sm ml-0.5 font-semibold"
-                      title={`Excludes ${bioAnomalyCount} unconfirmed replant/shrinkage slot (${bioAnomalySlotList})`}
-                    >
-                      *
-                    </sup>
-                  )}
                 </div>
               )}
-              <div className="flex items-center gap-1.5 text-xs">
-                {bioAnomalyCount > 0 ? (
-                  <>
-                    <AlertTriangle
-                      className="h-3 w-3 text-amber-300 shrink-0"
-                      strokeWidth={1.75}
-                    />
-                    <span className="text-amber-300 font-medium tabular-nums truncate">
-                      {kpis && kpis.active_fragments > 0
-                        ? `${Math.max(0, kpis.active_fragments - bioAnomalyCount)}/${kpis.active_fragments} confirmed · ${bioAnomalySlotList || "slot"} replant pending`
-                        : `${bioAnomalyCount} replant pending`}
-                    </span>
-                  </>
-                ) : (kpis?.survival_pct ?? 0) >= 85 ? (
-                  <>
-                    <CheckCircle2
-                      className="h-3.5 w-3.5 text-[var(--color-status-success)] shrink-0"
-                      strokeWidth={1.75}
-                    />
-                    <span className="text-[var(--color-status-success)] font-medium">
-                      Healthy baseline
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <AlertTriangle
-                      className="h-3.5 w-3.5 text-[var(--color-status-warning)] shrink-0"
-                      strokeWidth={1.75}
-                    />
-                    <span className="text-[var(--color-status-warning)] font-medium">
-                      Monitor mortality
-                    </span>
-                  </>
-                )}
-              </div>
+              {(kpis?.survival_pct ?? 100) >= 85 ? (
+                <p className="text-xs text-[var(--color-text-muted)] tabular-nums">
+                  {(kpis?.active_fragments ?? 0) > 0
+                    ? `Across ${kpis?.active_fragments} active ${kpis?.active_fragments === 1 ? "coral" : "corals"}`
+                    : "Healthy baseline"}
+                </p>
+              ) : (
+                <p className="text-xs text-[var(--color-status-warning)] font-medium">
+                  Monitor mortality
+                </p>
+              )}
             </Card>
 
             {/* KPI 3: Mean Growth (strictly 1-decimal velocity matching Briefing) */}

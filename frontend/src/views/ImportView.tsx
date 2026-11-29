@@ -9,12 +9,10 @@ import {
   Database,
   FolderOpen,
   Image as ImageIcon,
-  Layers,
   Loader2,
   Play,
   Plus,
   RotateCcw,
-  ShieldCheck,
   Sparkles,
   Upload,
 } from "lucide-react";
@@ -30,7 +28,6 @@ import {
   apiUrl,
   createNursery,
   listNurseries,
-  listNurserySlots,
   resetDemoData,
   scanFolder,
   seedDemoData,
@@ -126,10 +123,10 @@ export function ImportView({
   const [stagedFiles, setStagedFiles] = useState<StagedFile[]>([]);
   const [isDragging, setIsDragging] = useState(false);
 
-  const [segModel, setSegModel] = useState<SegModel>("isnet");
-  const [reidEngine, setReidEngine] = useState<ReidEngine>("winner_lite_89mb");
-  const [rulerHint, setRulerHint] = useState<RulerType>("auto");
-  const [runGemini, setRunGemini] = useState(false);
+  const [segModel] = useState<SegModel>("isnet");
+  const [reidEngine] = useState<ReidEngine>("winner_lite_89mb");
+  const [rulerHint] = useState<RulerType>("auto");
+  const [runGemini] = useState(false);
   const [skipDuplicates, setSkipDuplicates] = useState(true);
 
   const [activeJob, setActiveJob] = useState<BatchJobStatus | null>(null);
@@ -144,20 +141,6 @@ export function ImportView({
     () => nurseries.find((n) => n.id === selectedNurseryId) ?? nurseries[0] ?? null,
     [nurseries, selectedNurseryId]
   );
-
-  const activeSlotsQuery = useQuery({
-    queryKey: ["nursery-slots", activeNursery?.id ?? null],
-    queryFn: () => listNurserySlots(activeNursery!.id),
-    enabled: activeNursery != null,
-  });
-
-  const lastDiveIso = useMemo(() => {
-    const dates = (activeSlotsQuery.data ?? [])
-      .map((s) => s.latest_date)
-      .filter((d): d is string => Boolean(d))
-      .sort();
-    return dates.length > 0 ? dates[dates.length - 1] : null;
-  }, [activeSlotsQuery.data]);
 
   useEffect(() => {
     if (activeNursery && selectedNurseryId !== activeNursery.id) {
@@ -745,236 +728,85 @@ export function ImportView({
                 </div>
               )}
             </div>
-          </Card>
 
-          {/* Card 2: Offline Processing Pipeline */}
-          <Card padding="md" className="space-y-3">
-            <h2 className="text-base font-semibold tracking-[-0.01em] text-[var(--color-text-primary)]">
-              Offline Processing Pipeline
-            </h2>
-
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-3">
-                <label
-                  htmlFor="seg-model-select"
-                  className="text-xs font-medium text-[var(--color-text-secondary)] shrink-0"
-                >
-                  Segmentation
-                </label>
-                <Select
-                  id="seg-model-select"
-                  wrapperClassName="w-52"
-                  value={segModel}
-                  title="Segmentation model"
-                  onChange={(e) => setSegModel(e.target.value as SegModel)}
-                  className="rounded-lg px-2.5 py-1.5 text-base sm:text-xs font-medium"
-                >
-                  <option value="isnet">ISNet Fast CPU</option>
-                  <option value="birefnet">BiRefNet High-Acc</option>
-                </Select>
-              </div>
-
-              <div className="flex items-center justify-between gap-3">
-                <label
-                  htmlFor="reid-engine-select"
-                  className="text-xs font-medium text-[var(--color-text-secondary)] shrink-0"
-                >
-                  Coral Re-ID
-                </label>
-                <Select
-                  id="reid-engine-select"
-                  wrapperClassName="w-52"
-                  value={effectiveReid}
-                  title="Coral Re-ID matching engine"
-                  disabled={isBaselineMode}
-                  onChange={(e) => setReidEngine(e.target.value as ReidEngine)}
-                  className="rounded-lg px-2.5 py-1.5 text-base sm:text-xs font-medium disabled:opacity-60"
-                >
-                  <option value="winner_lite_89mb">Winner-Lite 89 MB</option>
-                  <option value="dual_202mb">Dual-202MB High-Acc</option>
-                  <option value="manual">Manual IDs</option>
-                </Select>
-              </div>
-
-              <div className="flex items-center justify-between gap-3">
-                <label
-                  htmlFor="ruler-hint-select"
-                  className="text-xs font-medium text-[var(--color-text-secondary)] shrink-0"
-                >
-                  Scale Ruler
-                </label>
-                <Select
-                  id="ruler-hint-select"
-                  wrapperClassName="w-52"
-                  value={rulerHint}
-                  title="Scale ruler detection mode"
-                  onChange={(e) => setRulerHint(e.target.value as RulerType)}
-                  className="rounded-lg px-2.5 py-1.5 text-base sm:text-xs font-medium"
-                >
-                  <option value="auto">Auto-Detect (All 3)</option>
-                  <option value="grid_slate">15 cm Grid Slate</option>
-                  <option value="blue_slate">Blue Slate</option>
-                  <option value="tank_banger">Tank Banger</option>
-                </Select>
-              </div>
-
-              <div className="flex items-center justify-between gap-3 pt-2 border-t border-[var(--color-border-subtle)]">
-                <div>
-                  <span className="block text-xs font-medium text-[var(--color-text-primary)]">
-                    Opt-in Gemini 4 Carbon
-                  </span>
-                  <span className="block text-xs text-[var(--color-text-secondary)]">
-                    ~87 KB/photo · OFF by default
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-xs font-semibold uppercase tracking-[0.04em] text-[var(--color-text-secondary)]">
-                    {runGemini ? "ON" : "OFF"}
-                  </span>
-                  <Switch
-                    checked={runGemini}
-                    onChange={setRunGemini}
-                    label="Opt-in Gemini 4 Carbon cloud assist"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Compact 1-Line Preflight Summary directly above primary CTA */}
-            {stagedFiles.length > 0 && (
-              <p
-                aria-live="polite"
-                className="text-xs text-[var(--color-text-secondary)] tabular-nums text-center truncate"
+            {/* Batch Launch CTA + Live Progress integrated cleanly at bottom of Dive Session Setup */}
+            <div className="border-t border-white/10 pt-3 space-y-3">
+              {/* SINGLE Filled Primary Ocean Teal CTA on Import View */}
+              <Button
+                variant="primary"
+                size="lg"
+                className="w-full"
+                disabled={
+                  stagedFiles.length === 0 ||
+                  runnableCount === 0 ||
+                  isJobRunning ||
+                  startBatchMutation.isPending
+                }
+                onClick={() => startBatchMutation.mutate()}
+                leadingIcon={
+                  isJobRunning || startBatchMutation.isPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
+                  ) : (
+                    <Play className="h-4 w-4" strokeWidth={2} />
+                  )
+                }
               >
-                {runnableCount} unique · {diveDate} ·{" "}
-                {nurseryMode === "new"
-                  ? newNurseryName.trim() || "New Nursery"
-                  : activeNursery?.name.split("—").pop()?.trim() ||
-                    activeNursery?.name ||
-                    "Nursery"}{" "}
-                · local only
-              </p>
-            )}
+                {isJobRunning
+                  ? `Processing ${activeJob?.processed ?? 0}/${activeJob?.total ?? 0}…`
+                  : stagedFiles.length > 0
+                    ? `Start Offline Batch (${runnableCount} Photo${runnableCount === 1 ? "" : "s"})`
+                    : "Start Offline Batch"}
+              </Button>
 
-            {/* SINGLE Filled Primary Ocean Teal CTA on Import View */}
-            <Button
-              variant="primary"
-              size="lg"
-              className="w-full"
-              disabled={
-                stagedFiles.length === 0 ||
-                runnableCount === 0 ||
-                isJobRunning ||
-                startBatchMutation.isPending
-              }
-              onClick={() => startBatchMutation.mutate()}
-              leadingIcon={
-                isJobRunning || startBatchMutation.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
-                ) : (
-                  <Play className="h-4 w-4" strokeWidth={2} />
-                )
-              }
-            >
-              {isJobRunning
-                ? `Processing ${activeJob?.processed ?? 0}/${activeJob?.total ?? 0}…`
-                : stagedFiles.length > 0
-                  ? `Start Offline Batch (${runnableCount} Photo${runnableCount === 1 ? "" : "s"})`
-                  : "Start Offline Batch"}
-            </Button>
-
-            {/* Live SSE Progress Card */}
-            {activeJob && (
-              <div className="rounded-xl bg-[var(--color-bg-page)]/85 border border-[var(--color-border-strong)] p-3 space-y-2 animate-enter-soft">
-                <div className="flex items-center justify-between text-xs tabular-nums">
-                  <span className="font-semibold text-[var(--color-accent-text)] capitalize">
-                    {activeJob.stage.replace(/_/g, " ")}
-                  </span>
-                  <span className="font-semibold text-[var(--color-text-primary)]">
-                    {activeJob.processed}/{activeJob.total} ({progressPct}%)
-                  </span>
-                </div>
-
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
-                  <div
-                    className="h-full rounded-full bg-[var(--color-accent-solid)] transition-[width] duration-200 ease-out"
-                    style={{ width: `${progressPct}%` }}
-                  />
-                </div>
-
-                {activeJob.current_file && (
-                  <p className="text-xs text-[var(--color-text-secondary)] truncate">
-                    Current: <span className="text-[var(--color-text-primary)]">{activeJob.current_file}</span>
-                  </p>
-                )}
-
-                {activeJob.timings_ms && Object.keys(activeJob.timings_ms).length > 0 && (
-                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums text-[var(--color-text-muted)] pt-1 border-t border-[var(--color-border-subtle)]">
-                    {activeJob.timings_ms.avg_ruler != null && (
-                      <span>Ruler: {formatMs(activeJob.timings_ms.avg_ruler)}</span>
-                    )}
-                    {activeJob.timings_ms.avg_seg != null && (
-                      <span>Seg: {formatMs(activeJob.timings_ms.avg_seg)}</span>
-                    )}
-                    {activeJob.timings_ms.avg_reid != null && (
-                      <span>Re-ID: {formatMs(activeJob.timings_ms.avg_reid)}</span>
-                    )}
-                    {activeJob.timings_ms.total_elapsed != null && (
-                      <span>Elapsed: {formatMs(activeJob.timings_ms.total_elapsed)}</span>
-                    )}
+              {/* Live SSE Progress Card */}
+              {activeJob && (
+                <div className="rounded-xl bg-[var(--color-bg-page)]/85 border border-[var(--color-border-strong)] p-3 space-y-2 animate-enter-soft">
+                  <div className="flex items-center justify-between text-xs tabular-nums">
+                    <span className="font-semibold text-[var(--color-accent-text)] capitalize">
+                      {activeJob.stage.replace(/_/g, " ")}
+                    </span>
+                    <span className="font-semibold text-[var(--color-text-primary)]">
+                      {activeJob.processed}/{activeJob.total} ({progressPct}%)
+                    </span>
                   </div>
-                )}
 
-                {activeJob.error && (
-                  <p className="text-xs text-[var(--color-status-danger)]">{activeJob.error}</p>
-                )}
-              </div>
-            )}
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
+                    <div
+                      className="h-full rounded-full bg-[var(--color-accent-solid)] transition-[width] duration-200 ease-out"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+
+                  {activeJob.current_file && (
+                    <p className="text-xs text-[var(--color-text-secondary)] truncate">
+                      Current: <span className="text-[var(--color-text-primary)]">{activeJob.current_file}</span>
+                    </p>
+                  )}
+
+                  {activeJob.timings_ms && Object.keys(activeJob.timings_ms).length > 0 && (
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums text-[var(--color-text-muted)] pt-1 border-t border-[var(--color-border-subtle)]">
+                      {activeJob.timings_ms.avg_ruler != null && (
+                        <span>Ruler: {formatMs(activeJob.timings_ms.avg_ruler)}</span>
+                      )}
+                      {activeJob.timings_ms.avg_seg != null && (
+                        <span>Seg: {formatMs(activeJob.timings_ms.avg_seg)}</span>
+                      )}
+                      {activeJob.timings_ms.avg_reid != null && (
+                        <span>Re-ID: {formatMs(activeJob.timings_ms.avg_reid)}</span>
+                      )}
+                      {activeJob.timings_ms.total_elapsed != null && (
+                        <span>Elapsed: {formatMs(activeJob.timings_ms.total_elapsed)}</span>
+                      )}
+                    </div>
+                  )}
+
+                  {activeJob.error && (
+                    <p className="text-xs text-[var(--color-status-danger)]">{activeJob.error}</p>
+                  )}
+                </div>
+              )}
+            </div>
           </Card>
-
-          {/* Card 3: Active Nursery Baseline Summary — non-redundant baseline stat with uniform spacing */}
-          {activeNursery && (
-            <Card padding="md" className="flex-1 flex flex-col justify-between space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <Layers className="h-4 w-4 text-[var(--color-accent-text)]" strokeWidth={1.75} />
-                  <h2 className="text-sm font-semibold tracking-[-0.01em] text-[var(--color-text-primary)]">
-                    Active Nursery Baseline
-                  </h2>
-                </div>
-                <span className="text-xs tabular-nums text-[var(--color-text-secondary)]">
-                  {activeNursery.sessions_count} dives
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="rounded-lg bg-[var(--color-bg-elevated)]/70 border border-[var(--color-border-subtle)] px-2.5 py-2">
-                  <span className="block text-[var(--color-text-muted)]">Last Dive</span>
-                  <span className="font-sans font-semibold tabular-nums text-[var(--color-text-primary)]">
-                    {lastDiveIso || "—"}
-                  </span>
-                </div>
-                <div className="rounded-lg bg-[var(--color-bg-elevated)]/70 border border-[var(--color-border-subtle)] px-2.5 py-2">
-                  <span className="block text-[var(--color-text-muted)]">Active Corals</span>
-                  <span className="font-semibold tabular-nums text-[var(--color-text-primary)]">
-                    {activeNursery.enrolled_corals} fragments
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 rounded-lg bg-[var(--color-bg-page)]/70 border border-[var(--color-border-subtle)] px-2.5 py-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 text-[var(--color-text-muted)] shrink-0">
-                  <ShieldCheck className="h-3.5 w-3.5 text-[var(--color-accent-text)]" strokeWidth={1.5} />
-                  <span>Historical Hygiene</span>
-                </span>
-                <span className="font-medium tabular-nums text-[var(--color-text-primary)] whitespace-nowrap">
-                  {activeNursery.sessions_count >= 4
-                    ? "4 MD5 dups filtered (Nov 2025)"
-                    : "MD5 dedup guard active"}
-                </span>
-              </div>
-            </Card>
-          )}
         </div>
 
         {/* RIGHT COLUMN: Fixed viewport height equal to left column */}
@@ -1016,11 +848,11 @@ export function ImportView({
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-[var(--color-text-primary)] truncate">
                       {stagedFiles.length > 0
-                        ? `Staged ${stagedFiles.length} dive photo${stagedFiles.length === 1 ? "" : "s"} · Drop more to replace`
+                        ? `Staged ${stagedFiles.length} dive photo${stagedFiles.length === 1 ? "" : "s"}`
                         : "Drop Dive Photos Here or Browse Files"}
                     </p>
                     <p className="text-xs text-[var(--color-text-secondary)]">
-                      JPEG / PNG · Automatic EXIF date &amp; MD5 duplicate check
+                      JPEG / PNG
                     </p>
                   </div>
                 </div>

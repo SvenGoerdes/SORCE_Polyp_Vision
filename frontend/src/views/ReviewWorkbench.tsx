@@ -16,7 +16,7 @@ import {
   listNurserySlots,
   patchMeasurementReview,
   refineMeasurementMask,
-  runGeminiAssist,
+  rescanMeasurementWithGemini,
   runOfflineTriage,
 } from "../lib/api";
 import { CanvasToolbar, type CanvasTool } from "../components/canvas/CanvasToolbar";
@@ -56,7 +56,6 @@ export function ReviewWorkbench({
   const [conditions, setConditions] = useState<HealthCondition[]>([]);
   const [notes, setNotes] = useState("");
   const [triageError, setTriageError] = useState<string | null>(null);
-  const [geminiOfflineNotice, setGeminiOfflineNotice] = useState<string | null>(null);
 
   const listQuery = useQuery({
     queryKey: ["measurements", nurseryId, sessionId],
@@ -143,7 +142,6 @@ export function ReviewWorkbench({
     setSamPoints([]);
     setZoom(1);
     setTriageError(null);
-    setGeminiOfflineNotice(null);
   }, [detail?.id]);
 
   // Mutations
@@ -253,29 +251,41 @@ export function ReviewWorkbench({
     },
   });
 
-  const geminiMutation = useMutation({
-    mutationFn: () => runGeminiAssist(selectedMeasurementId!),
-    onSuccess: (res) => {
-      setGeminiOfflineNotice(null);
-      queryClient.setQueryData(
-        ["measurement-detail", selectedMeasurementId],
-        (prev: typeof detail) => (prev ? { ...prev, gemini_result: res } : prev)
-      );
+  const geminiRescanMutation = useMutation({
+    mutationFn: (measurementId: number) => rescanMeasurementWithGemini(measurementId),
+    onSuccess: (updated) => {
+      setSamPoints([]);
+      setConditions(updated.conditions ?? []);
+      queryClient.setQueryData(["measurement-detail", updated.id], updated);
+      queryClient.invalidateQueries({ queryKey: ["measurements"] });
+      queryClient.invalidateQueries({ queryKey: ["slot-history"] });
+      queryClient.invalidateQueries({ queryKey: ["analytics-overview"] });
+      queryClient.invalidateQueries({ queryKey: ["analytics"] });
+      queryClient.invalidateQueries({ queryKey: ["export-preview"] });
+      const kb = updated.gemini_result?.payload_kb;
+      const areaTxt =
+        updated.area_cm2 != null ? `${updated.area_cm2.toFixed(2)} cm²` : "updated";
       onToast(
         "success",
-        `Gemini 4 Carbon complete (${res.payload_kb.toFixed(1)} KB)`,
-        res.notes || "Health & ruler analysis attached."
+        kb != null
+          ? `Gemini rescan complete (${kb.toFixed(1)} KB)`
+          : "Gemini rescan complete",
+        `Updated mask, ruler & health · Area ${areaTxt}.`
       );
     },
     onError: (err) => {
       if (err instanceof ApiError && err.status === 503) {
-        setGeminiOfflineNotice(
+        onToast(
+          "warning",
+          "Gemini rescan unavailable offline",
           err.detail ||
-            "Gemini Cloud Assist is unavailable offline or GEMINI_API_KEY is not configured. All offline tools remain fully operational."
+            "Gemini 4 Carbon requires internet and GEMINI_API_KEY. All offline tools remain fully operational."
         );
       } else {
-        setGeminiOfflineNotice(
-          err instanceof Error ? err.message : "Could not reach Gemini Cloud Assist."
+        onToast(
+          "danger",
+          "Gemini rescan failed",
+          err instanceof Error ? err.message : "Could not reach Gemini 4 Carbon."
         );
       }
     },
@@ -422,7 +432,15 @@ export function ReviewWorkbench({
           comparePrevious={comparePrevious}
           onToggleComparePrevious={setComparePrevious}
           hasPrevious={Boolean(detail?.previous_measurement)}
-          isBusy={refineMaskMutation.isPending || calibrateRulerMutation.isPending}
+          isBusy={
+            refineMaskMutation.isPending ||
+            calibrateRulerMutation.isPending ||
+            geminiRescanMutation.isPending
+          }
+          onGeminiRescan={
+            detail ? () => geminiRescanMutation.mutate(detail.id) : undefined
+          }
+          isGeminiRescanning={geminiRescanMutation.isPending}
         />
 
         {detail ? (
@@ -439,11 +457,17 @@ export function ReviewWorkbench({
               calibrateRulerMutation.mutate({ p1, p2, known_cm: knownCm })
             }
             comparePrevious={comparePrevious}
-            isBusy={refineMaskMutation.isPending || calibrateRulerMutation.isPending}
+            isBusy={
+              refineMaskMutation.isPending ||
+              calibrateRulerMutation.isPending ||
+              geminiRescanMutation.isPending
+            }
             busyLabel={
-              calibrateRulerMutation.isPending
-                ? "Recalibrating ruler & area…"
-                : "Running SAM 2.1 mask refinement…"
+              geminiRescanMutation.isPending
+                ? "Re-scanning mask, ruler & health with Gemini…"
+                : calibrateRulerMutation.isPending
+                  ? "Recalibrating ruler & area…"
+                  : "Running SAM 2.1 mask refinement…"
             }
           />
         ) : (
@@ -468,14 +492,10 @@ export function ReviewWorkbench({
           onNotesChange={setNotes}
           onSlotChange={(slotId) => saveReviewMutation.mutate({ slot_id: slotId })}
           reidConfidence={activeReidConfidence}
-          samPointCount={samPoints.length}
           onActivateRulerTool={() => setTool("ruler")}
           onRunTriage={() => triageMutation.mutate()}
           isTriageRunning={triageMutation.isPending}
           triageError={triageError}
-          onRunGemini={() => geminiMutation.mutate()}
-          isGeminiRunning={geminiMutation.isPending}
-          geminiOfflineNotice={geminiOfflineNotice}
           onAcceptAndNext={() => handleReviewAction("accepted")}
           onNextCoral={() => advanceToNext(detail.id)}
           onFlag={() => handleReviewAction("flagged")}
