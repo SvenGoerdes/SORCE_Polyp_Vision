@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import {
   AlertTriangle,
-  ArrowLeftRight,
   ArrowRight,
   Check,
   CheckCircle2,
@@ -74,13 +73,6 @@ export function MatchCard({
     proposal.suggested_slot_id || allSlots[0]?.id || 0
   );
   const [replantSpecies, setReplantSpecies] = useState("Acropora sp.");
-  const [pendingConflict, setPendingConflict] = useState<{
-    slotId: number;
-    slotCode: string;
-    ownerMeasurementId: number;
-    ownerFilename: string;
-    ownerIndex: number;
-  } | null>(null);
 
   // Sort Top-3 candidates strictly descending by confidence score
   const sortedCandidates = useMemo(
@@ -191,16 +183,9 @@ export function MatchCard({
     setShowReplantForm(false);
     const conflict = slotOwnerMap.get(slotId);
     if (conflict && conflict.measurementId !== proposal.measurement_id) {
-      setPendingConflict({
-        slotId,
-        slotCode,
-        ownerMeasurementId: conflict.measurementId,
-        ownerFilename: conflict.filename,
-        ownerIndex: conflict.index,
-      });
+      onSwapWithOwner(slotId, slotCode, conflict.measurementId);
       return;
     }
-    setPendingConflict(null);
     onSelectCandidate(slotId, slotCode);
   };
 
@@ -395,44 +380,6 @@ export function MatchCard({
         </div>
       </div>
 
-      {/* Inline 1:1 Conflict Swap Prompt */}
-      {pendingConflict && (
-        <div className="rounded-xl border border-[var(--color-status-warning)]/45 bg-[var(--color-status-warning-subtle)] px-3 py-2 flex items-center justify-between gap-2 flex-wrap animate-enter-soft">
-          <div className="flex items-center gap-2 text-xs text-[var(--color-status-warning)]">
-            <ArrowLeftRight className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-            <span>
-              <strong className="font-semibold">{pendingConflict.slotCode}</strong> is assigned to{" "}
-              <span className="tabular-nums">Photo #{pendingConflict.ownerIndex + 1}</span> (
-              {pendingConflict.ownerFilename}) — Swap 1:1?
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                onSwapWithOwner(
-                  pendingConflict.slotId,
-                  pendingConflict.slotCode,
-                  pendingConflict.ownerMeasurementId
-                );
-                setPendingConflict(null);
-              }}
-              leadingIcon={<ArrowLeftRight className="h-3.5 w-3.5" strokeWidth={1.75} />}
-            >
-              Swap 1:1
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => setPendingConflict(null)}
-            >
-              Cancel
-            </Button>
-          </div>
-        </div>
-      )}
-
       {/* Top-3 Visual Candidate Mini-Strip (sorted descending) + New/Replant Actions */}
       <div className="flex flex-col gap-2 pt-2 mt-0.5 border-t border-white/10">
         <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -505,7 +452,6 @@ export function MatchCard({
               onClick={() => {
                 setShowNewForm((v) => !v);
                 setShowReplantForm(false);
-                setPendingConflict(null);
               }}
               leadingIcon={<Plus className="h-3.5 w-3.5" strokeWidth={1.75} />}
             >
@@ -518,7 +464,6 @@ export function MatchCard({
               onClick={() => {
                 setShowReplantForm((v) => !v);
                 setShowNewForm(false);
-                setPendingConflict(null);
               }}
               leadingIcon={<RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />}
             >
