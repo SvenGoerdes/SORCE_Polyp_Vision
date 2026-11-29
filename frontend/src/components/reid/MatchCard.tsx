@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  ChevronDown,
   OctagonAlert,
   Plus,
   RefreshCw,
@@ -79,6 +80,43 @@ export function MatchCard({
     () => [...proposal.candidates].sort((a, b) => b.score - a.score).slice(0, 3),
     [proposal.candidates]
   );
+
+  const topThreeIds = useMemo(
+    () => new Set(sortedCandidates.map((c) => c.slot_id)),
+    [sortedCandidates]
+  );
+
+  const candidateScoreBySlotId = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const c of proposal.candidates) {
+      map.set(c.slot_id, c.score);
+    }
+    return map;
+  }, [proposal.candidates]);
+
+  const { availableOtherSlots, assignedOtherSlots } = useMemo(() => {
+    const available: CoralSlot[] = [];
+    const assigned: CoralSlot[] = [];
+    const others = allSlots.filter((s) => !topThreeIds.has(s.id));
+    others.sort((a, b) => {
+      const scoreA = candidateScoreBySlotId.get(a.id) ?? -1;
+      const scoreB = candidateScoreBySlotId.get(b.id) ?? -1;
+      if (scoreA !== scoreB) return scoreB - scoreA;
+      return a.slot_code.localeCompare(b.slot_code, undefined, { numeric: true });
+    });
+    for (const slot of others) {
+      const owner = slotOwnerMap.get(slot.id);
+      const isTakenByOther = Boolean(owner) && owner?.measurementId !== proposal.measurement_id;
+      if (isTakenByOther) {
+        assigned.push(slot);
+      } else {
+        available.push(slot);
+      }
+    }
+    return { availableOtherSlots: available, assignedOtherSlots: assigned };
+  }, [allSlots, topThreeIds, candidateScoreBySlotId, slotOwnerMap, proposal.measurement_id]);
+
+  const remainingSlotCount = availableOtherSlots.length + assignedOtherSlots.length;
 
   const selectedSlotId =
     resolution?.action === "match"
@@ -161,6 +199,16 @@ export function MatchCard({
             : apiUrl(proposal.reference_image_url || proposal.reference_crop_url)
           : null;
 
+  const selectedOtherSlotId =
+    resolution?.action === "match" && !topThreeIds.has(resolution.slotId)
+      ? String(resolution.slotId)
+      : "";
+
+  const isManualOutsideCandidates =
+    resolution?.action === "match" &&
+    activeCandidate == null &&
+    selectedSlotId !== proposal.suggested_slot_id;
+
   const badgeScore =
     activeCandidate != null ? activeCandidate.score : proposal.confidence;
 
@@ -205,6 +253,10 @@ export function MatchCard({
           ) : isLowOpenSet ? (
             <Badge tone="danger" icon={<OctagonAlert className="h-3.5 w-3.5" strokeWidth={2} />}>
               {formatPercent(badgeScore, 0)} · Open-Set
+            </Badge>
+          ) : isManualOutsideCandidates ? (
+            <Badge tone="accent" icon={<Check className="h-3.5 w-3.5" strokeWidth={2} />}>
+              Manual
             </Badge>
           ) : (
             <Badge tone={confTier.tone} icon={confTier.icon}>
@@ -385,7 +437,7 @@ export function MatchCard({
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-[0.6875rem] font-medium text-[var(--color-text-muted)]">
-              Top-3
+              {sortedCandidates.length > 0 ? "Top-3" : "Slot"}
             </span>
             {sortedCandidates.map((cand) => {
               const isSelected =
@@ -442,6 +494,72 @@ export function MatchCard({
                 </button>
               );
             })}
+
+            {remainingSlotCount > 0 && (
+              <div className="relative">
+                <select
+                  aria-label="Select another coral slot"
+                  value={selectedOtherSlotId}
+                  onChange={(e) => {
+                    const slotId = Number(e.target.value);
+                    if (!slotId) return;
+                    const slot = allSlots.find((s) => s.id === slotId);
+                    if (!slot) return;
+                    handleCandidateClick(slot.id, slot.slot_code);
+                  }}
+                  title="Assign one of the remaining coral slots"
+                  className={[
+                    "appearance-none h-[38px] max-w-[104px] rounded-lg pl-2.5 pr-6 text-xs cursor-pointer truncate",
+                    "transition-[border-color,background-color,color] duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent-solid)]/50",
+                    selectedOtherSlotId
+                      ? "bg-[#0EB8C5]/12 border border-[#0EB8C5]/50 text-[var(--color-accent-text)] font-semibold"
+                      : "bg-[var(--color-bg-elevated)] border border-[var(--color-border-subtle)] text-[var(--color-text-secondary)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-primary)]",
+                  ].join(" ")}
+                >
+                  <option value="" disabled>
+                    More ({remainingSlotCount})
+                  </option>
+                  {availableOtherSlots.length > 0 && (
+                    <optgroup label="Available">
+                      {availableOtherSlots.map((slot) => {
+                        const score = candidateScoreBySlotId.get(slot.id);
+                        return (
+                          <option key={slot.id} value={String(slot.id)}>
+                            {slot.slot_code}
+                            {score != null ? ` (${formatPercent(score, 0)})` : ""}
+                          </option>
+                        );
+                      })}
+                    </optgroup>
+                  )}
+                  {assignedOtherSlots.length > 0 && (
+                    <optgroup label="Assigned (Swap 1:1)">
+                      {assignedOtherSlots.map((slot) => {
+                        const score = candidateScoreBySlotId.get(slot.id);
+                        const owner = slotOwnerMap.get(slot.id);
+                        return (
+                          <option key={slot.id} value={String(slot.id)}>
+                            {slot.slot_code}
+                            {score != null ? ` (${formatPercent(score, 0)})` : ""}
+                            {owner ? ` · ⇄ ${owner.filename}` : ""}
+                          </option>
+                        );
+                      })}
+                    </optgroup>
+                  )}
+                </select>
+                <ChevronDown
+                  className={[
+                    "pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5",
+                    selectedOtherSlotId
+                      ? "text-[var(--color-accent-text)]"
+                      : "text-[var(--color-text-muted)]",
+                  ].join(" ")}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5">
