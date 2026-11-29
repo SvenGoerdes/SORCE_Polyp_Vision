@@ -180,6 +180,7 @@ function AppShell() {
             selectedMeasurementId={selectedMeasurementId}
             onSelectMeasurement={setSelectedMeasurementId}
             onGoToImport={() => setActiveTab("import")}
+            onContinueToAnalytics={() => setActiveTab("analytics")}
             onToast={pushToast}
           />
         )}

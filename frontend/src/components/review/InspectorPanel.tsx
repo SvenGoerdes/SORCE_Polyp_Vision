@@ -37,6 +37,8 @@ export interface InspectorPanelProps {
   triageError: string | null;
   onAcceptAndNext: () => void;
   onNextCoral: () => void;
+  allReviewed?: boolean;
+  onContinue?: () => void;
   onFlag: () => void;
   onExclude: () => void;
   isSaving: boolean;
@@ -57,6 +59,8 @@ export function InspectorPanel({
   triageError,
   onAcceptAndNext,
   onNextCoral,
+  allReviewed = false,
+  onContinue,
   onFlag,
   onExclude,
   isSaving,
@@ -277,14 +281,48 @@ export function InspectorPanel({
               <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={2} />
               <span>Accepted</span>
             </div>
+            {allReviewed && onContinue ? (
+              <Button
+                size="md"
+                variant="primary"
+                disabled={isSaving}
+                onClick={onContinue}
+                trailingIcon={<ArrowRight className="h-4 w-4" strokeWidth={2} />}
+              >
+                Continue
+              </Button>
+            ) : (
+              <Button
+                size="md"
+                variant="secondary"
+                disabled={isSaving}
+                onClick={onNextCoral}
+                trailingIcon={<ArrowRight className="h-4 w-4" strokeWidth={1.75} />}
+              >
+                Next Coral
+              </Button>
+            )}
+          </div>
+        ) : allReviewed && onContinue ? (
+          <div className="flex items-center gap-2">
             <Button
               size="md"
               variant="secondary"
               disabled={isSaving}
-              onClick={onNextCoral}
-              trailingIcon={<ArrowRight className="h-4 w-4" strokeWidth={1.75} />}
+              onClick={onAcceptAndNext}
+              className="flex-1"
+              leadingIcon={<CheckCircle2 className="h-4 w-4" strokeWidth={2} />}
             >
-              Next Coral
+              Accept <kbd className="ml-0.5 text-xs opacity-75">[A]</kbd>
+            </Button>
+            <Button
+              size="md"
+              variant="primary"
+              disabled={isSaving}
+              onClick={onContinue}
+              trailingIcon={<ArrowRight className="h-4 w-4" strokeWidth={2} />}
+            >
+              Continue
             </Button>
           </div>
         ) : (

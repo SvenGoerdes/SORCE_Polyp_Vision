@@ -33,6 +33,7 @@ export interface ReviewWorkbenchProps {
   selectedMeasurementId: number | null;
   onSelectMeasurement: (id: number | null) => void;
   onGoToImport: () => void;
+  onContinueToAnalytics?: () => void;
   onToast: (tone: ToastTone, title: string, description?: string) => void;
 }
 
@@ -42,6 +43,7 @@ export function ReviewWorkbench({
   selectedMeasurementId,
   onSelectMeasurement,
   onGoToImport,
+  onContinueToAnalytics,
   onToast,
 }: ReviewWorkbenchProps) {
   const queryClient = useQueryClient();
@@ -67,6 +69,15 @@ export function ReviewWorkbench({
   });
 
   const measurements: MeasurementSummary[] = listQuery.data ?? [];
+
+  const allReviewed = useMemo(
+    () =>
+      measurements.length > 0 &&
+      measurements.every(
+        (m) => m.review_status === "accepted" || m.review_status === "excluded"
+      ),
+    [measurements]
+  );
 
   const filteredQueue = useMemo(() => {
     if (queueFilter === "all") return measurements;
@@ -221,6 +232,17 @@ export function ReviewWorkbench({
     },
     onSuccess: ({ updated, advance }) => {
       queryClient.setQueryData(["measurement-detail", updated.id], updated);
+      queryClient.setQueryData<MeasurementSummary[]>(
+        ["measurements", nurseryId, sessionId],
+        (prev) =>
+          prev
+            ? prev.map((m) =>
+                m.id === updated.id
+                  ? { ...m, review_status: updated.review_status, conditions: updated.conditions }
+                  : m
+              )
+            : prev
+      );
       queryClient.invalidateQueries({ queryKey: ["measurements"] });
       queryClient.invalidateQueries({ queryKey: ["analytics"] });
       if (advance) {
@@ -498,6 +520,8 @@ export function ReviewWorkbench({
           triageError={triageError}
           onAcceptAndNext={() => handleReviewAction("accepted")}
           onNextCoral={() => advanceToNext(detail.id)}
+          allReviewed={allReviewed}
+          onContinue={onContinueToAnalytics}
           onFlag={() => handleReviewAction("flagged")}
           onExclude={() => handleReviewAction("excluded")}
           isSaving={saveReviewMutation.isPending}
