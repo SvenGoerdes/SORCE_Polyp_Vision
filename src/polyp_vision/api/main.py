@@ -29,6 +29,7 @@ _OPTIONAL_ROUTE_MODULES: tuple[str, ...] = (
     "polyp_vision.api.routes.analytics",
     "polyp_vision.api.routes.exports",
     "polyp_vision.api.routes.demo",
+    "polyp_vision.api.routes.voice",
 )
 
 _MUTATING_METHODS: frozenset[str] = frozenset({"POST", "PATCH", "PUT", "DELETE"})

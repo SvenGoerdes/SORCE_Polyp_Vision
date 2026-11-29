@@ -39,6 +39,7 @@ export interface HealthStatus {
   status: string;
   offline_ready: boolean;
   gemini_configured: boolean;
+  gradium_configured?: boolean;
   chdb_available: boolean;
   slm_engine: string;
   slm_online: boolean;

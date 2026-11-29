@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   AlertOctagon,
   ArrowRight,
@@ -8,6 +8,8 @@ import {
   Loader2,
   RefreshCw,
   Sparkles,
+  Square,
+  Volume2,
 } from "lucide-react";
 import type {
   AnalyticsAnomaly,
@@ -18,6 +20,18 @@ import type {
 import { formatMs } from "../../lib/format";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
+import { speak } from "../../lib/voice";
+
+/** Brief as plain sentences for text-to-speech, with units spelled out. */
+function briefToSpeech(brief: DiveBriefResponse): string {
+  const lines = [brief.headline, ...brief.action_items.map((a) => `${a.priority} priority: ${a.action}`)];
+  return lines
+    .filter(Boolean)
+    .join(". ")
+    .replace(/cm(2|²)\/(month|mo)\b/gi, "square centimeters per month")
+    .replace(/cm(2|²)/gi, "square centimeters")
+    .replace(/\.\./g, ".");
+}
 
 export interface DiveBriefCardProps {
   brief: DiveBriefResponse | undefined;
@@ -123,6 +137,29 @@ export function DiveBriefCard({
   onJumpToMeasurement,
 }: DiveBriefCardProps) {
   const [showAllActions, setShowAllActions] = useState(false);
+  const [speechState, setSpeechState] = useState<"idle" | "loading" | "playing">("idle");
+  const [speechError, setSpeechError] = useState<string | null>(null);
+  const audio = useRef<HTMLAudioElement | null>(null);
+
+  // Optional online read-aloud (Gradium), e.g. for the team on the boat before the dive.
+  const toggleListen = async () => {
+    setSpeechError(null);
+    if (speechState === "playing") {
+      audio.current?.pause();
+      setSpeechState("idle");
+      return;
+    }
+    if (!brief) return;
+    setSpeechState("loading");
+    try {
+      audio.current = await speak(briefToSpeech(brief));
+      audio.current.onended = () => setSpeechState("idle");
+      setSpeechState("playing");
+    } catch (err) {
+      setSpeechState("idle");
+      setSpeechError(err instanceof Error ? err.message : "Read-aloud failed.");
+    }
+  };
 
   const slotToMeasurementId = useMemo(() => {
     const map = new Map<string, number>();
@@ -191,6 +228,27 @@ export function DiveBriefCard({
                 {formatMs(brief.latency_ms)} · Local
               </span>
             )}
+            {brief && (
+              <Button
+                variant="secondary"
+                size="sm"
+                className="min-h-7 px-2.5 py-1 text-xs"
+                disabled={speechState === "loading"}
+                onClick={toggleListen}
+                title="Read the briefing aloud (online, Gradium)"
+                leadingIcon={
+                  speechState === "loading" ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
+                  ) : speechState === "playing" ? (
+                    <Square className="h-3 w-3" strokeWidth={2.25} />
+                  ) : (
+                    <Volume2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  )
+                }
+              >
+                {speechState === "playing" ? "Stop" : "Listen"}
+              </Button>
+            )}
             <Button
               variant="secondary"
               size="sm"
@@ -209,6 +267,10 @@ export function DiveBriefCard({
             </Button>
           </div>
         </div>
+
+        {speechError && (
+          <p className="text-xs text-[var(--color-status-danger)]">{speechError}</p>
+        )}
 
         {/* Loading / Error / Brief Content */}
         {isLoading && !brief ? (

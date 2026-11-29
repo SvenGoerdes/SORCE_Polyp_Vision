@@ -30,6 +30,7 @@ def health_check(request: Request) -> HealthResponse:
         status="ok",
         offline_ready=True,
         gemini_configured=bool(settings.effective_gemini_key),
+        gradium_configured=bool(settings.gradium_api_key),
         chdb_available=registry.check_chdb_available(),
         slm_engine=f"ollama:{settings.slm_model}",
         slm_online=slm_online,

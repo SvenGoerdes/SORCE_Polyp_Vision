@@ -1,10 +1,13 @@
+import { useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
   CheckCircle2,
   Loader2,
+  Mic,
   ShieldAlert,
   Sparkles,
+  Square,
 } from "lucide-react";
 import type { HealthCondition, TriageResult } from "../../lib/types";
 import {
@@ -17,6 +20,7 @@ import {
 } from "../../lib/format";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
+import { startRecording, transcribe, type Recording } from "../../lib/voice";
 
 export interface TriageCardProps {
   notes: string;
@@ -41,6 +45,31 @@ export function TriageCard({
   errorMessage,
   embedded = false,
 }: TriageCardProps) {
+  const [voiceState, setVoiceState] = useState<"idle" | "recording" | "transcribing">("idle");
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const recording = useRef<Recording | null>(null);
+
+  // Optional online dictation (Gradium): tap to record, tap again to append the transcript to the notes.
+  const toggleDictation = async () => {
+    setVoiceError(null);
+    try {
+      if (voiceState === "idle") {
+        recording.current = await startRecording();
+        setVoiceState("recording");
+      } else if (voiceState === "recording" && recording.current) {
+        setVoiceState("transcribing");
+        const text = await transcribe(await recording.current.stop());
+        recording.current = null;
+        if (text) onNotesChange(notes.trim() ? `${notes.trim()} ${text}` : text);
+        setVoiceState("idle");
+      }
+    } catch (err) {
+      recording.current = null;
+      setVoiceState("idle");
+      setVoiceError(err instanceof Error ? err.message : "Dictation failed.");
+    }
+  };
+
   const decisionMeta = triageResult ? triageDecisionLabel(triageResult.decision) : null;
   const engineLabel = triageResult ? formatSlmEngineLabel(triageResult.engine) : null;
   const allTagsApplied = Boolean(
@@ -57,15 +86,43 @@ export function TriageCard({
           : "rounded-xl bg-[var(--color-bg-elevated)]/65 border border-[var(--color-border-subtle)] p-2 space-y-1.5"
       }
     >
-      {/* Optional Field Notes */}
-      <textarea
-        rows={1}
-        value={notes}
-        onChange={(e) => onNotesChange(e.target.value)}
-        placeholder="Optional field notes…"
-        aria-label="Optional field notes"
-        className="field-input w-full resize-none rounded-lg px-2.5 py-1.5 text-base sm:text-xs leading-snug"
-      />
+      {/* Optional Field Notes, typed or dictated (online, Gradium) */}
+      <div className="flex items-stretch gap-1.5">
+        <textarea
+          rows={1}
+          value={notes}
+          onChange={(e) => onNotesChange(e.target.value)}
+          placeholder="Optional field notes…"
+          aria-label="Optional field notes"
+          className="field-input w-full resize-none rounded-lg px-2.5 py-1.5 text-base sm:text-xs leading-snug"
+        />
+        <button
+          type="button"
+          onClick={toggleDictation}
+          disabled={voiceState === "transcribing"}
+          title={voiceState === "recording" ? "Stop and transcribe" : "Dictate field note (online, Gradium)"}
+          aria-label={voiceState === "recording" ? "Stop dictation" : "Dictate field note"}
+          className={`tap-clean shrink-0 inline-flex items-center justify-center w-8 rounded-lg border transition-colors duration-150 cursor-pointer ${
+            voiceState === "recording"
+              ? "border-rose-400/60 bg-rose-500/15 text-rose-300 animate-pulse"
+              : "border-white/15 text-slate-300 hover:bg-white/[0.06]"
+          }`}
+        >
+          {voiceState === "transcribing" ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
+          ) : voiceState === "recording" ? (
+            <Square className="h-3 w-3" strokeWidth={2.5} />
+          ) : (
+            <Mic className="h-3.5 w-3.5" strokeWidth={1.75} />
+          )}
+        </button>
+      </div>
+      {voiceError && (
+        <p className="text-xs text-[var(--color-status-danger)] flex items-center gap-1.5">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+          <span>{voiceError}</span>
+        </p>
+      )}
 
       <Button
         size="sm"
